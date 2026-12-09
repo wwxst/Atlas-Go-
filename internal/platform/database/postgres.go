@@ -45,7 +45,6 @@ func New(ctx context.Context, cfg config.DatabaseConfig) (*gorm.DB, error) {
 	return db, nil
 }
 
-
 // Ping 检查 PostgreSQL 连接池是否可用，供基础设施探测和就绪检查复用。
 func Ping(ctx context.Context, db *gorm.DB) error {
 	if db == nil {

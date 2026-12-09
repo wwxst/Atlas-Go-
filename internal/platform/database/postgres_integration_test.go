@@ -54,7 +54,6 @@ func TestPostgresConnectionIntegration(t *testing.T) {
 	}
 }
 
-
 // TestPostgresPingRejectsNilDatabase 验证未初始化数据库时返回明确错误。
 func TestPostgresPingRejectsNilDatabase(t *testing.T) {
 	if err := Ping(context.Background(), nil); err == nil {

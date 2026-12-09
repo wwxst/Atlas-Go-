@@ -71,13 +71,14 @@ func TestLoadRejectsMissingExplicitConfigFile(t *testing.T) {
 // TestLoadEnvironmentOverridesConfigFile 验证环境变量优先级高于 YAML 配置文件。
 func TestLoadEnvironmentOverridesConfigFile(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.yaml")
-	configContent := []byte("database:\n  url: postgres://file-user:file-pass@localhost:5432/file_db?sslmode=disable\n")
+	configContent := []byte("database:\n  url: postgres://file-user:file-pass@localhost:5432/file_db?sslmode=disable\nredis:\n  addr: file-redis:6379\n")
 	if err := os.WriteFile(configPath, configContent, 0o600); err != nil {
 		t.Fatalf("写入测试配置文件失败：%v", err)
 	}
 
 	t.Setenv("ATLAS_CONFIG_FILE", configPath)
 	t.Setenv("ATLAS_DATABASE_URL", "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable")
+	t.Setenv("ATLAS_REDIS_ADDR", "127.0.0.1:6379")
 
 	cfg, err := Load()
 	if err != nil {
@@ -85,5 +86,8 @@ func TestLoadEnvironmentOverridesConfigFile(t *testing.T) {
 	}
 	if cfg.Database.URL != "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable" {
 		t.Fatalf("环境变量应覆盖配置文件，实际连接串为 %q", cfg.Database.URL)
+	}
+	if cfg.Redis.Addr != "127.0.0.1:6379" {
+		t.Fatalf("环境变量应覆盖 Redis 地址，实际地址为 %q", cfg.Redis.Addr)
 	}
 }
