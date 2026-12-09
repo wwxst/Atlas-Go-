@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -53,5 +55,36 @@ func TestConfigValidateRejectsInvalidPoolRange(t *testing.T) {
 	cfg.Database.MaxIdleConns = 30
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("最大空闲连接数大于最大打开连接数时应返回错误")
+	}
+}
+
+
+// TestLoadRejectsMissingExplicitConfigFile 验证显式指定的配置文件不存在时必须报错，不能静默回退到默认配置。
+func TestLoadRejectsMissingExplicitConfigFile(t *testing.T) {
+	t.Setenv("ATLAS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
+	t.Setenv("ATLAS_DATABASE_URL", "postgres://atlas:secret@localhost:5432/atlas?sslmode=disable")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("显式指定的配置文件不存在时应返回错误")
+	}
+}
+
+// TestLoadEnvironmentOverridesConfigFile 验证环境变量优先级高于 YAML 配置文件。
+func TestLoadEnvironmentOverridesConfigFile(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	configContent := []byte("database:\n  url: postgres://file-user:file-pass@localhost:5432/file_db?sslmode=disable\n")
+	if err := os.WriteFile(configPath, configContent, 0o600); err != nil {
+		t.Fatalf("写入测试配置文件失败：%v", err)
+	}
+
+	t.Setenv("ATLAS_CONFIG_FILE", configPath)
+	t.Setenv("ATLAS_DATABASE_URL", "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("加载测试配置失败：%v", err)
+	}
+	if cfg.Database.URL != "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable" {
+		t.Fatalf("环境变量应覆盖配置文件，实际连接串为 %q", cfg.Database.URL)
 	}
 }

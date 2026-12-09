@@ -65,7 +65,8 @@ func Load() (Config, error) {
 	v.AutomaticEnv()
 	setDefaults(v)
 
-	if configFile := strings.TrimSpace(os.Getenv("ATLAS_CONFIG_FILE")); configFile != "" {
+	configFile := strings.TrimSpace(os.Getenv("ATLAS_CONFIG_FILE"))
+	if configFile != "" {
 		v.SetConfigFile(configFile)
 	} else {
 		v.SetConfigName("config")
@@ -76,7 +77,7 @@ func Load() (Config, error) {
 
 	if err := v.ReadInConfig(); err != nil {
 		var notFound viper.ConfigFileNotFoundError
-		if !errors.As(err, &notFound) {
+		if !errors.As(err, &notFound) || configFile != "" {
 			return Config{}, fmt.Errorf("读取配置文件失败：%w", err)
 		}
 	}
