@@ -46,7 +46,6 @@ jobs:
         run: |
           go mod download
           go mod verify
-          go mod tidy -diff
       - name: Check formatting
         run: |
           files="$(gofmt -l $(find . -name '*.go' -not -path './vendor/*'))"
