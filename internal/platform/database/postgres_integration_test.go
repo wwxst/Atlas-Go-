@@ -26,6 +26,12 @@ func TestPostgresConnectionIntegration(t *testing.T) {
 		t.Fatalf("连接测试 PostgreSQL 失败：%v", err)
 	}
 
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer pingCancel()
+	if err := Ping(pingCtx, db); err != nil {
+		t.Fatalf("探测测试 PostgreSQL 失败：%v", err)
+	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("获取测试数据库连接池失败：%v", err)
@@ -45,5 +51,13 @@ func TestPostgresConnectionIntegration(t *testing.T) {
 	}
 	if result != 1 {
 		t.Fatalf("数据库探测结果错误，期望 1，实际 %d", result)
+	}
+}
+
+
+// TestPostgresPingRejectsNilDatabase 验证未初始化数据库时返回明确错误。
+func TestPostgresPingRejectsNilDatabase(t *testing.T) {
+	if err := Ping(context.Background(), nil); err == nil {
+		t.Fatal("数据库未初始化时应返回错误")
 	}
 }

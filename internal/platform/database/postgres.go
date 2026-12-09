@@ -3,6 +3,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/driver/postgres"
@@ -42,4 +43,21 @@ func New(ctx context.Context, cfg config.DatabaseConfig) (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+
+// Ping 检查 PostgreSQL 连接池是否可用，供基础设施探测和就绪检查复用。
+func Ping(ctx context.Context, db *gorm.DB) error {
+	if db == nil {
+		return errors.New("PostgreSQL 数据库未初始化")
+	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return fmt.Errorf("获取 PostgreSQL 连接池失败：%w", err)
+	}
+	if err := sqlDB.PingContext(ctx); err != nil {
+		return fmt.Errorf("PostgreSQL 不可用：%w", err)
+	}
+	return nil
 }

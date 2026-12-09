@@ -4,10 +4,11 @@ package healthcheck
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
+
+	"github.com/wwxst/Atlas-Go-/internal/platform/database"
 )
 
 // Checker 检查 PostgreSQL 和已配置 Redis 的可用性。
@@ -27,12 +28,8 @@ func (c *Checker) Check(ctx context.Context) error {
 		return errors.New("PostgreSQL 数据库未初始化")
 	}
 
-	sqlDB, err := c.db.DB()
-	if err != nil {
-		return fmt.Errorf("获取 PostgreSQL 连接池失败：%w", err)
-	}
-	if err := sqlDB.PingContext(ctx); err != nil {
-		return fmt.Errorf("PostgreSQL 不可用：%w", err)
+	if err := database.Ping(ctx, c.db); err != nil {
+		return err
 	}
 
 	if c.redis != nil {
