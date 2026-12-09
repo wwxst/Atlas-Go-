@@ -28,7 +28,7 @@ func NewHealthHandler(db *gorm.DB, redisClient *redis.Client, logger *slog.Logge
 
 // Live 只检查 HTTP 进程是否能够响应，不检查外部依赖。
 func (h *HealthHandler) Live(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "request_id": logging.RequestID(c.Request.Context())})
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "requestId": logging.RequestID(c.Request.Context())})
 }
 
 // Ready 检查服务依赖是否可用。Redis 未配置时不作为就绪条件。
@@ -38,19 +38,19 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 
 	if err := h.checkPostgres(ctx); err != nil {
 		logging.FromContext(ctx, h.logger).ErrorContext(ctx, "就绪检查失败：PostgreSQL 不可用", "error", err)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "request_id": logging.RequestID(ctx)})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "requestId": logging.RequestID(ctx)})
 		return
 	}
 
 	if h.redis != nil {
 		if err := h.redis.Ping(ctx).Err(); err != nil {
 			logging.FromContext(ctx, h.logger).ErrorContext(ctx, "就绪检查失败：Redis 不可用", "error", err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "request_id": logging.RequestID(ctx)})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "requestId": logging.RequestID(ctx)})
 			return
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "ready", "request_id": logging.RequestID(ctx)})
+	c.JSON(http.StatusOK, gin.H{"status": "ready", "requestId": logging.RequestID(ctx)})
 }
 
 func (h *HealthHandler) checkPostgres(ctx context.Context) error {
