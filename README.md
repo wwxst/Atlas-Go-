@@ -1,0 +1,73 @@
+# Atlas Go Backend
+
+Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Java 后端，继续为 Atlas Console 提供账号认证、用户管理、系统配置和文件存储等通用后台能力。
+
+## 关联仓库
+
+- 管理端前端及现有 Java 后端：<https://github.com/wwxst/atlas-console>
+- Go 后端（本仓库）：<https://github.com/wwxst/Atlas-Go->
+
+现有 Java 后端位于 `atlas-console/backend/`。Go 版本独立维护在本仓库；前端不因后端语言切换而重写。
+
+## 当前状态
+
+当前提交先建立项目规范、需求边界、架构约定、接口兼容基线和数据库迁移资料。**Go 服务代码尚未初始化，不能把文档中的目标能力理解为 Go 版本已经实现。**
+
+开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
+
+## 已确定的技术方向
+
+| 层次 | 选型 |
+| --- | --- |
+| 语言 | Go |
+| HTTP 框架 | Gin |
+| ORM | GORM |
+| 主数据库 | PostgreSQL 17 |
+| 缓存与会话 | Redis |
+| 登录认证 | JWT |
+| 密码哈希 | bcrypt |
+| 数据库迁移 | Goose |
+| 文件存储 | 本地存储、阿里云 OSS |
+| 邮件 | SMTP |
+| 短信 | 阿里云短信、腾讯云短信 |
+
+采用**单体应用、模块化分层**。第一版不拆微服务，不引入没有实际需求的消息中间件和复杂任务调度框架。Go 版本号以初始化后的 `go.mod` 为准，本仓库尚未提前锁定语言版本。
+
+## 第一阶段范围
+
+- 系统管理员登录、退出、Token 刷新和个人信息。
+- 系统用户管理。
+- 普通用户注册、登录、验证码、密码管理、个人资料和管理端维护。
+- 手机号、邮箱登录开关及短信、SMTP 服务商配置。
+- 已有前端使用的短信模板登记与管理。
+- 本地文件和阿里云 OSS 存储配置、空间管理及头像文件服务。
+- 基础工作台、健康检查和必要的登录/操作记录。
+
+动态 RBAC、多租户、组织架构、审批流、消息投递中心、营销系统、AI 能力和社交媒体业务不属于第一阶段。具体边界见 [第一阶段需求范围](docs/requirements/v1-scope.md)。
+
+## 前后端兼容原则
+
+Go 后端以现有前端实际调用和旧后端接口文档为迁移基线：
+
+- 保持现有 API 路径、JSON 字段、响应包装和错误码，除非用户明确批准变更。
+- 保持普通用户大整数 ID 的字符串 JSON 契约，避免 JavaScript 精度丢失。
+- 保持 Access Token、Refresh Token、Redis Session 和密码哈希的既有语义。
+- 保留 PostgreSQL 现有业务数据，不通过重建数据库完成语言迁移。
+- 接口文档描述的是迁移目标契约，不代表 Go 实现已完成。详见 [前端接口兼容基线](docs/api/frontend-compatibility.md)。
+
+## 数据库原则
+
+- 只支持 PostgreSQL 17。
+- Go 版本使用 Goose 管理版本迁移。
+- 禁止使用 GORM `AutoMigrate` 作为生产数据库结构管理方式。
+- 已发布迁移不可修改，后续结构变化新增迁移文件。
+- 迁移前检查目标环境、备份和现有 Flyway 状态；不得直接清空或重建已有数据库。
+
+## 开发入口
+
+- [AGENTS.md](AGENTS.md)：所有开发者和 AI Agent 必须遵守的项目入口规则。
+- [Go 开发规范](docs/development/go-standards.md)：Go 代码组织、错误处理、并发、数据库和安全要求。
+- [质量门禁](docs/development/quality-gates.md)：格式化、静态检查、测试和交付要求。
+- [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。
+- [Java 到 Go 迁移方案](docs/migration/java-to-go.md)：迁移步骤、数据保护和切换要求。
+
