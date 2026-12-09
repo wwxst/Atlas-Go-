@@ -18,14 +18,14 @@ func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, erro
 	}
 
 	client := redis.NewClient(&redis.Options{
-		Addr:         cfg.Addr,
-		Password:     cfg.Password,
-		DB:           cfg.DB,
+		Addr:                  cfg.Addr,
+		Password:              cfg.Password,
+		DB:                    cfg.DB,
 		PoolSize:              cfg.PoolSize,
 		ContextTimeoutEnabled: true,
 		DialTimeout:           cfg.DialTimeout,
-		ReadTimeout:  cfg.ReadTimeout,
-		WriteTimeout: cfg.WriteTimeout,
+		ReadTimeout:           cfg.ReadTimeout,
+		WriteTimeout:          cfg.WriteTimeout,
 	})
 
 	if err := client.Ping(ctx).Err(); err != nil {
