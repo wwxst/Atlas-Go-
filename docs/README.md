@@ -3,6 +3,7 @@
 ## 项目与需求
 
 - [第一阶段需求范围](requirements/v1-scope.md)：第一版必做、简化和暂不做的功能边界。
+- [第一阶段产品需求文档](requirements/backend-v1-prd.md)：第一阶段详细功能需求、业务规则和验收标准。
 - [存储需求](requirements/storage.md)：本地存储、阿里云 OSS、凭据和文件安全要求。
 
 ## 架构与技术决策

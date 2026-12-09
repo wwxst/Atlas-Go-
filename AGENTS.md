@@ -7,6 +7,7 @@
 - [README.md](README.md)：项目定位、技术栈和当前状态。
 - [文档索引](docs/README.md)：全部规范、需求和设计文档入口。
 - [第一阶段需求范围](docs/requirements/v1-scope.md)：决定当前做什么、不做什么。
+- [第一阶段产品需求文档](docs/requirements/backend-v1-prd.md)：第一阶段功能、业务规则和验收标准。
 - [Go 开发规范](docs/development/go-standards.md)：代码组织、错误处理、并发、数据库和安全要求。
 - [质量门禁](docs/development/quality-gates.md)：修改后的检查、测试和交付标准。
 - [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。

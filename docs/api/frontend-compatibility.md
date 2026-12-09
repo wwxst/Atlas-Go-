@@ -1,6 +1,6 @@
 # Atlas API 兼容契约（旧 Java 后端基线）
 
-> 状态：迁移基线。本文档整理自 atlas-console/backend/docs/api.md，描述旧 Java 后端和现有前端的接口契约；Go 后端完成实现并通过真实联调前，不代表 Go 已支持这些接口。
+> 状态：迁移基线。本文档以现有前端类型、旧 Java 后端实际实现和旧接口文档交叉核对；Go 后端完成实现并通过真实联调前，不代表 Go 已支持这些接口。
 
 ## 基础约定
 
@@ -185,7 +185,7 @@ Authorization: Bearer <accessToken>
 | `status` | 否 | 空 | `0` 禁用，`1` 正常；不传查询全部 |
 | `createdAtOrder` | 否 | 空 | `asc` 创建时间升序，`desc` 降序；不传按 ID 升序。同一创建时间按 ID 同向排序 |
 
-`records` 对应 `SysUserListVO`，字段为 `id`、`username`、`nickname`、`avatar`、`status`、`createdAt`、`updatedAt`。不会返回密码字段。
+`records` 对应 `SysUserListVO`，字段为 `id`、`username`、`nickname`、`avatar`、`status`、`online`、`createdAt`、`updatedAt`。`online` 为布尔值，不会返回密码字段。
 
 ### 新增系统用户
 
@@ -253,7 +253,7 @@ GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真
 
 凭据两个字段均必填、最多128个可见 ASCII 字符，保存前验证账号能查询 Bucket，并验证新凭据可访问全部已绑定空间；启用 OSS 时默认空间也包含在验证范围内。若验证期间绑定空间或地域发生变化，本次更新要求刷新后重试。Secret 用部署密钥加密后保存，任何查询均不返回凭据明文。部署密钥缺失或非法时，凭据保存返回500及明确的中文配置说明，本地功能仍可使用。
 
-绑定只接入现有 Bucket，必填 accessPermission（public-read 或 public-read-write），校验真实地域及 ACL 与所选权限一致，不创建或删除云端 Bucket，也不修改云端 ACL。设置默认空间和切换为 OSS 时重新校验凭据、默认空间、地域及公共读或公共读写权限；同一时间只有一个默认空间。未配置凭据或未选择空间不能切换 OSS。
+绑定只接入现有 Bucket，必填 accessPermission；当前前端只提供 `public-read`，服务端只允许实际 ACL 为公共读（`public-read`），禁止公共读写和匿名写入。必须校验真实地域及 ACL，不创建或删除云端 Bucket，也不修改云端 ACL。设置默认空间和切换为 OSS 时重新校验凭据、默认空间、地域及公共读权限；同一时间只有一个默认空间。未配置凭据或未选择空间不能切换 OSS。
 
 同步遍历云端 Bucket 分页，不自动删除已有绑定、不改变默认空间或自定义域名。非支持地域的 Bucket 不加入新绑定；已绑定 Bucket 地域变化时，有文件引用则拒绝同步，无引用则更新真实地域。未变化的绑定不计入 `syncedCount`。
 
@@ -287,7 +287,7 @@ GET /api/sys-user/users?page=1&pageSize=10&keyword=138&status=1
 Authorization: Bearer <accessToken>
 ```
 
-由系统用户访问，查询参数为 `page`、`pageSize`、`keyword`、`status`、`createdAtOrder`，分页结构与系统用户列表相同；`keyword` 最多 50 个字符，匹配用户号码、手机号、邮箱或昵称；`createdAtOrder` 支持 `asc` 创建时间升序和 `desc` 降序，不传时按创建时间倒序。同一创建时间按 ID 同向排序。`records` 对应 `UserAccountListVO`，字段为 `id`、`userNo`、`phone`、`email`、`nickname`、`avatar`、`status`、`createdAt`、`updatedAt`，不会返回密码和密码版本字段。
+由系统用户访问，查询参数为 `page`、`pageSize`、`keyword`、`status`、`createdAtOrder`，分页结构与系统用户列表相同；`keyword` 最多 50 个字符，匹配用户号码、手机号、邮箱或昵称；`createdAtOrder` 支持 `asc` 创建时间升序和 `desc` 降序，不传时按创建时间倒序。同一创建时间按 ID 同向排序。`records` 对应 `UserAccountListVO`，字段为 `id`、`userNo`、`phone`、`email`、`nickname`、`avatar`、`status`、`online`、`createdAt`、`updatedAt`，不会返回密码和密码版本字段。
 
 ### 管理端编辑普通用户
 
@@ -314,6 +314,8 @@ Content-Type: application/json
 成功响应 `data` 为与列表相同的 `UserAccountListVO`，包含数据库实际保存的资料和更新时间。
 重复提交相同值成功。用户不存在返回 `40000` / `用户不存在`；格式或缺少联系方式返回 `40000`；
 手机号或邮箱被其他账号占用返回 `40017` / `该手机号或邮箱已被绑定`，整次更新不生效。
+
+系统用户和普通用户列表的 `online` 字段均表示账号最近 3 分钟内是否有经过认证的 API 活动。该状态按账号共享，多设备共用同一在线状态；已停用账号返回 `false`。
 
 ### 启用或停用普通用户
 
