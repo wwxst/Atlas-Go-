@@ -1,0 +1,27 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+config.local.*
+
+# Go build and test outputs
+/bin/
+/dist/
+/coverage/
+/coverage.out
+/coverage.html
+*.test
+*.out
+
+# Local tooling
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+/tmp/
+/temp/
+*.log
