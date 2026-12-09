@@ -16,7 +16,7 @@
 - 数据库用户是否有目标 schema 的必要权限。
 - PostgreSQL 是否达到连接数上限。
 - TLS、证书和连接参数是否符合部署环境。
-- 连接池 MaxConns、MinConns 是否合理。
+- 连接池 MaxOpenConns、MaxIdleConns 和 ConnMaxLifetime 是否合理。
 
 不要把完整连接串复制到工单或日志，因为其中可能包含密码。
 

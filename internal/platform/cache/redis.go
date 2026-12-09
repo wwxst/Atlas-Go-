@@ -28,7 +28,9 @@ func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, erro
 	})
 
 	if err := client.Ping(ctx).Err(); err != nil {
-		_ = client.Close()
+		if closeErr := client.Close(); closeErr != nil {
+			return nil, fmt.Errorf("连接 Redis 失败：%w；关闭 Redis 客户端也失败：%v", err, closeErr)
+		}
 		return nil, fmt.Errorf("连接 Redis 失败：%w", err)
 	}
 
