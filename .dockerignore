@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+.env.*
+configs/config.yaml
+bin
+coverage.out
+coverage.html

@@ -32,7 +32,7 @@ Application Service
                           |-- Aliyun OSS
 ~~~
 
-Handler 负责 HTTP 边界；Service 负责业务规则和事务；Repository 负责数据库访问。Redis、短信、邮件和 OSS 通过明确的基础设施接口接入，不允许 Handler 直接操作外部依赖。
+当前最小工程骨架已实现 cmd/api、app、config、platform/database、platform/cache、platform/logging 和 platform/httpserver。业务 Handler、Service、Repository 与具体业务模块按需求逐步增加，不预先创建空目录。Handler 负责 HTTP 边界；Service 负责业务规则和事务；Repository 负责数据库访问。Redis、短信、邮件和 OSS 通过明确的基础设施接口接入，不允许 Handler 直接操作外部依赖。
 
 ## 3. 建议目录
 
@@ -45,13 +45,12 @@ cmd/
 internal/
   app/                 启动装配和生命周期
   config/              环境变量与配置校验
-  transport/
-    http/
-      router.go
+  platform/
+    database/          GORM 与 PostgreSQL 连接
+    cache/              Redis 客户端
+    logging/            slog 结构化日志
+    httpserver/         Gin 路由与健康检查
       middleware/
-      handler/
-      request/
-      response/
   auth/                登录、Token、Session、验证码
   admin/               系统用户管理
   user/                普通用户管理与个人资料
@@ -59,9 +58,6 @@ internal/
   storage/             本地文件、OSS 和文件元数据
   audit/               必要的登录与管理员操作记录
   platform/
-    database/
-    redis/
-    logger/
     mail/
     sms/
     oss/

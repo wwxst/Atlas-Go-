@@ -1,0 +1,36 @@
+// Package cache 提供 Redis 客户端初始化。
+package cache
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/wwxst/Atlas-Go-/internal/config"
+)
+
+// NewClient 创建 Redis 客户端。
+// Redis 地址为空时返回 nil，表示当前环境暂不启用 Redis；配置了地址但连接失败时明确报错。
+func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, error) {
+	if cfg.Addr == "" {
+		return nil, nil
+	}
+
+	client := redis.NewClient(&redis.Options{
+		Addr:         cfg.Addr,
+		Password:     cfg.Password,
+		DB:           cfg.DB,
+		PoolSize:     cfg.PoolSize,
+		DialTimeout:  cfg.DialTimeout,
+		ReadTimeout:  cfg.ReadTimeout,
+		WriteTimeout: cfg.WriteTimeout,
+	})
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("连接 Redis 失败：%w", err)
+	}
+
+	return client, nil
+}

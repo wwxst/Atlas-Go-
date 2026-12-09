@@ -15,6 +15,8 @@
 
 - [Go 开发规范](development/go-standards.md)：命名、分层、错误、并发、GORM、HTTP、安全和测试。
 - [质量门禁](development/quality-gates.md)：修改前检查、格式化、静态检查、测试和交付记录。
+- [发布与升级流程](development/release.md)：未来接入生产发布时的数据库备份、迁移、部署和失败处理门禁。
+- [排障手册](development/troubleshooting.md)：按 request_id、依赖和数据库迁移定位问题。
 
 ## API 与安全
 

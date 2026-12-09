@@ -1,4 +1,5 @@
 # Local environment and secrets
+/configs/config.yaml
 .env
 .env.*
 !.env.example
