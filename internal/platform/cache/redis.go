@@ -21,8 +21,9 @@ func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, erro
 		Addr:         cfg.Addr,
 		Password:     cfg.Password,
 		DB:           cfg.DB,
-		PoolSize:     cfg.PoolSize,
-		DialTimeout:  cfg.DialTimeout,
+		PoolSize:              cfg.PoolSize,
+		ContextTimeoutEnabled: true,
+		DialTimeout:           cfg.DialTimeout,
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 	})
