@@ -1,0 +1,31 @@
+# 本地配置示例。生产密钥通过环境变量或密钥管理系统注入，不提交真实密钥。
+
+server:
+  address: ":8080"
+  mode: "debug"
+  read_header_timeout: 5s
+  idle_timeout: 60s
+  shutdown_timeout: 10s
+
+database:
+  # 建议通过 ATLAS_DATABASE_URL 环境变量提供真实连接串。
+  url: ""
+  max_open_conns: 20
+  max_idle_conns: 2
+  conn_max_lifetime: 30m
+  connect_timeout: 5s
+
+redis:
+  # 留空表示当前环境不启用 Redis；填写地址后启动时会检查连接。
+  addr: ""
+  password: ""
+  db: 0
+  pool_size: 10
+  dial_timeout: 3s
+  read_timeout: 3s
+  write_timeout: 3s
+
+logging:
+  level: "info"
+  format: "json"
+  add_source: false

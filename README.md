@@ -11,7 +11,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 
 ## 当前状态
 
-当前提交先建立项目规范、需求边界、架构约定、接口兼容基线和数据库迁移资料。**Go 服务代码尚未初始化，不能把文档中的目标能力理解为 Go 版本已经实现。**
+当前仓库已建立项目规范、需求边界、架构约定、接口兼容基线、数据库迁移资料和最小 Go 服务工程骨架。骨架目前只提供启动装配、配置、日志、HTTP 中间件、健康检查以及 PostgreSQL/Redis 连接验证；账号、用户、短信、邮件、OSS 等业务 API 仍未实现，不能把 PRD 中的目标能力理解为已经交付。
 
 开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
 
@@ -31,7 +31,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 | 邮件 | SMTP |
 | 短信 | 阿里云短信、腾讯云短信 |
 
-采用**单体应用、模块化分层**。第一版不拆微服务，不引入没有实际需求的消息中间件和复杂任务调度框架。Go 版本号以初始化后的 `go.mod` 为准，本仓库尚未提前锁定语言版本。
+采用**单体应用、模块化分层**。第一版不拆微服务，不引入没有实际需求的消息中间件和复杂任务调度框架。Go 版本以 go.mod 为准，当前固定为 Go 1.26.0。
 
 ## 第一阶段范围
 
@@ -63,11 +63,28 @@ Go 后端以现有前端实际调用和旧后端接口文档为迁移基线：
 - 已发布迁移不可修改，后续结构变化新增迁移文件。
 - 迁移前检查目标环境、备份和现有 Flyway 状态；不得直接清空或重建已有数据库。
 
+## 本地开发
+
+需要 Go 1.26 或更新的兼容版本，以及 PostgreSQL 17。Redis 当前为可选依赖；配置 Redis 地址后，启动时会验证连接。
+
+~~~bash
+cp configs/config.example.yaml configs/config.yaml
+export ATLAS_DATABASE_URL='postgres://atlas:密码@127.0.0.1:5432/atlas?sslmode=disable'
+# 可选：启用 Redis
+export ATLAS_REDIS_ADDR='127.0.0.1:6379'
+make run
+~~~
+
+健康检查：GET /health/live 检查进程存活；GET /health/ready 检查 PostgreSQL，以及已配置的 Redis。
+
+常用验证：make verify。需要真实 PostgreSQL/Redis 的集成测试时，设置 ATLAS_TEST_DATABASE_URL 和 ATLAS_TEST_REDIS_ADDR。
+
 ## 开发入口
 
 - [AGENTS.md](AGENTS.md)：所有开发者和 AI Agent 必须遵守的项目入口规则。
 - [Go 开发规范](docs/development/go-standards.md)：Go 代码组织、错误处理、并发、数据库和安全要求。
 - [质量门禁](docs/development/quality-gates.md)：格式化、静态检查、测试和交付要求。
+- [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立审查和发布审批。
 - [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。
 - [Java 到 Go 迁移方案](docs/migration/java-to-go.md)：迁移步骤、数据保护和切换要求。
 
