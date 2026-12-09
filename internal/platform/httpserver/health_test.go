@@ -40,7 +40,7 @@ func TestHealthResponsesUseCamelCaseRequestID(t *testing.T) {
 			path:           "/health/ready",
 			expectedStatus: http.StatusServiceUnavailable,
 			readinessCheck: func(context.Context) error {
-				return errors.New("PostgreSQL 不可用")
+				return errors.New("数据库不可用（PostgreSQL）")
 			},
 			handler: func(health *HealthHandler, c *gin.Context) {
 				health.Ready(c)

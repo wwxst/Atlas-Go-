@@ -26,7 +26,7 @@ func New(db *gorm.DB, redisClient *redis.Client) *Checker {
 // Check 检查 PostgreSQL 和已配置的 Redis。Redis 未配置时不作为就绪条件。
 func (c *Checker) Check(ctx context.Context) error {
 	if c == nil || c.db == nil {
-		return errors.New("PostgreSQL 数据库未初始化")
+		return errors.New("数据库未初始化（PostgreSQL）")
 	}
 
 	if err := database.Ping(ctx, c.db); err != nil {
@@ -35,7 +35,7 @@ func (c *Checker) Check(ctx context.Context) error {
 
 	if c.redis != nil {
 		if err := c.redis.Ping(ctx).Err(); err != nil {
-			return fmt.Errorf("Redis 不可用：%w", err)
+			return fmt.Errorf("缓存不可用（Redis）：%w", err)
 		}
 	}
 

@@ -48,7 +48,7 @@ func New(ctx context.Context, cfg config.DatabaseConfig) (*gorm.DB, error) {
 // Ping 检查 PostgreSQL 连接池是否可用，供基础设施探测和就绪检查复用。
 func Ping(ctx context.Context, db *gorm.DB) error {
 	if db == nil {
-		return errors.New("PostgreSQL 数据库未初始化")
+		return errors.New("数据库未初始化（PostgreSQL）")
 	}
 
 	sqlDB, err := db.DB()
@@ -56,7 +56,7 @@ func Ping(ctx context.Context, db *gorm.DB) error {
 		return fmt.Errorf("获取 PostgreSQL 连接池失败：%w", err)
 	}
 	if err := sqlDB.PingContext(ctx); err != nil {
-		return fmt.Errorf("PostgreSQL 不可用：%w", err)
+		return fmt.Errorf("数据库不可用（PostgreSQL）：%w", err)
 	}
 	return nil
 }
