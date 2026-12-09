@@ -4,7 +4,6 @@ package database
 import (
 	"context"
 	"fmt"
-	"log"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -37,7 +36,7 @@ func New(ctx context.Context, cfg config.DatabaseConfig) (*gorm.DB, error) {
 
 	if err := sqlDB.PingContext(pingCtx); err != nil {
 		if closeErr := sqlDB.Close(); closeErr != nil {
-			log.Printf("关闭不可用的 PostgreSQL 连接失败：%v", closeErr)
+			return nil, fmt.Errorf("连接 PostgreSQL 失败：%w；关闭连接池也失败：%v", err, closeErr)
 		}
 		return nil, fmt.Errorf("连接 PostgreSQL 失败：%w", err)
 	}

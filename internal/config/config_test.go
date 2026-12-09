@@ -16,8 +16,8 @@ func validConfig() Config {
 		},
 		Database: DatabaseConfig{
 			URL:             "postgres://atlas:secret@localhost:5432/atlas?sslmode=disable",
-			MaxOpenConns:        20,
-			MaxIdleConns:        2,
+			MaxOpenConns:    20,
+			MaxIdleConns:    2,
 			ConnMaxLifetime: 30 * time.Minute,
 			ConnectTimeout:  5 * time.Second,
 		},
@@ -52,6 +52,6 @@ func TestConfigValidateRejectsInvalidPoolRange(t *testing.T) {
 	cfg := validConfig()
 	cfg.Database.MaxIdleConns = 30
 	if err := cfg.Validate(); err == nil {
-		t.Fatal("最小连接数大于最大连接数时应返回错误")
+		t.Fatal("最大空闲连接数大于最大打开连接数时应返回错误")
 	}
 }

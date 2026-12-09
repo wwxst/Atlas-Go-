@@ -32,8 +32,8 @@ type ServerConfig struct {
 // DatabaseConfig 保存 PostgreSQL 连接池参数。
 type DatabaseConfig struct {
 	URL             string        `mapstructure:"url"`
-	MaxOpenConns    int         `mapstructure:"max_open_conns"`
-	MaxIdleConns    int         `mapstructure:"max_idle_conns"`
+	MaxOpenConns    int           `mapstructure:"max_open_conns"`
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
 	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"`
 	ConnectTimeout  time.Duration `mapstructure:"connect_timeout"`
 }
