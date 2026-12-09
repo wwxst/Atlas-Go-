@@ -10,6 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"github.com/wwxst/Atlas-Go-/internal/auth"
 	"github.com/wwxst/Atlas-Go-/internal/config"
 	"github.com/wwxst/Atlas-Go-/internal/platform/cache"
 	"github.com/wwxst/Atlas-Go-/internal/platform/database"
@@ -28,6 +29,13 @@ type App struct {
 
 // New 使用显式构造函数组装应用，不使用反射或自动依赖注入框架。
 func New(ctx context.Context, cfg config.Config) (*App, error) {
+	key, err := cfg.Auth.SigningKey()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Redis.Addr == "" {
+		return nil, fmt.Errorf("认证服务缺少 Redis 地址")
+	}
 	logger, err := logging.New(cfg.Logging)
 	if err != nil {
 		return nil, fmt.Errorf("初始化日志失败：%w", err)
@@ -46,6 +54,12 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 
 	readinessChecker := healthcheck.New(db, redisClient)
 	router := httpserver.New(cfg.Server, logger, readinessChecker.Check)
+	if err := router.SetTrustedProxies(cfg.Auth.TrustedProxies); err != nil {
+		application := App{DB: db, Redis: redisClient, Logger: logger}
+		application.Close()
+		return nil, fmt.Errorf("配置可信代理失败：%w", err)
+	}
+	auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,

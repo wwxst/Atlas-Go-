@@ -8,7 +8,9 @@
 | B-01 | 移植 Flyway V1–V3 的最终结构（依赖 A-01） | 待验收 | `migrations/00001_atlas_initial_schema.sql`；PostgreSQL 17 空库初始化与约束、触发器、种子及主键语义验证通过 |
 | B-02 | 已有 V3 库基线接管（依赖 B-01） | 待验收 | `scripts/db/adopt-flyway-v3.sh`、`scripts/db/record-flyway-v3-baseline.sql`、`docs/database/flyway-v3-takeover.md`；合成 V3 接管、异常拒绝、结构和数据保留验证通过 |
 | B-03 | 真实集成测试、独立审查和交付（依赖 B-01/B-02） | 待验收 | `scripts/db/test-migrations.sh`、`scripts/db/testdata/`、`.github/workflows/go-quality.yml`；真实数据库用例和代码门禁通过，独立复审没有阻断问题 |
-| C | 认证与账号（依赖阶段 B 验收并合并） | 待开发 | 暂无 |
+| C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已实现，待 CI | `internal/auth`、启动配置、受控管理员初始化；待真实 PostgreSQL/Redis 验证 |
+| C-02 | 普通用户与验证码（依赖 C-01） | 开发中 | 注册、登录、找回密码、验证码与发送 |
+| C-03 | 阶段 C 验收（依赖 C-01/C-02） | 待验证 | 旧前端、哈希、Token、Session、权限和 CI |
 | D | 用户管理和系统设置（依赖 C） | 待开发 | 暂无 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
@@ -22,4 +24,9 @@
 - 独立审查：连接串优先级、跨 schema 外键遗漏已修复并独立复核。对 `58364b9` 的全量审查没有 P0/P1；两项 P2（其他 schema 非空、`pg_dump` 省略无效索引）在 `44574ea` 修复，独立复审无阻断项，相应 PostgreSQL 回归通过。`00001` 尚未合并或发布，只在隔离 CI 临时库执行过；修正仅加强前置检查，不改历史 Flyway 或业务结构。
 - 合并门禁：项目已授权常规开发与合并，但 [研发流程](ai-assisted-workflow.md#阶段-8ci合并与发布) 要求人工在本 PR 的最终 CI 和审查证据齐备后确认。通过后提交人工审批，不绕过分支保护。
 - 未验证：测试使用隔离的合成 V3 数据，不是任何目标环境的脱敏备份；实际切换前仍须按接管手册完成目标备份恢复演练。未操作生产库或启动阶段 C。
-- Git 提交及 PR：初始实现 `11e6f74`，验收测试补充 `46e046a`，审查修复 `44574ea`，开发分支 `feat/phase-b-database-baseline`。以 [PR #2 的最新提交和检查](https://github.com/wwxst/Atlas-Go-/pull/2/checks) 为合并证据；确认进度文档更新后的 PR 头提交也通过完整 CI 和文档复审，随后提交人工审批。批准且合并后，从最新 `main` 开始阶段 C。
+- Git 提交及 PR：初始实现 `11e6f74`，验收测试补充 `46e046a`，审查修复 `44574ea`，开发分支 `feat/phase-b-database-baseline`。以 [PR #2 的最新提交和检查](https://github.com/wwxst/Atlas-Go-/pull/2/checks) 为合并证据；确认进度文档更新后的 PR 头提交也通过完整 CI 和文档复审，随后提交人工审批。
+## 阶段 C 记录
+
+- 阶段 B 经人工批准后以 `d28858c` 合并，最终 [CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48313924168) 及独立审查通过。未接管真实目标环境。
+- 合并门禁更新见 [PR #3](https://github.com/wwxst/Atlas-Go-/pull/3)。`771c1e0` 的独立审查无阻断，[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48347975646) 通过，真实连接测试实际运行。合并调用被工具审批门禁拒绝，未重试或绕过。
+- 分支 `feat/phase-c-auth` 从已合并的 `d28858c` 切出。任务和验证矩阵见 [阶段 C 设计](../design/phase-c-auth.md)。本机 Go 依赖缓存不全且官方代理超时，依赖测试在 CI 验证。阶段 C 未验收，不启动 D。

@@ -11,7 +11,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 
 ## 当前状态
 
-当前仓库已建立项目规范、需求边界、架构约定、接口兼容基线、数据库迁移资料和最小 Go 服务工程骨架。骨架目前只提供启动装配、配置、日志、HTTP 中间件、健康检查以及 PostgreSQL/Redis 连接验证；账号、用户、短信、邮件、OSS 等业务 API 仍未实现，不能把 PRD 中的目标能力理解为已经交付。
+已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并空库迁移和 Flyway V3 接管流程。系统用户认证已在阶段 C 分支实现，验收状态见[开发进度](docs/development/progress.md)，不代表已经发布。普通用户、短信、邮件、OSS 等业务 API 不因有兼容文档而视为已交付。
 
 开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
 
@@ -65,21 +65,22 @@ Go 后端以现有前端实际调用和旧后端接口文档为迁移基线：
 
 ## 本地开发
 
-需要 Go 1.26 或更新的兼容版本，以及 PostgreSQL 17。Redis 当前为可选依赖；配置 Redis 地址后，启动时会验证连接。
+需要 Go 1.26 或更新的兼容版本、PostgreSQL 17 和 Redis。启动时要求注入 JWT 密钥并验证依赖连接。
 
 ~~~bash
 cp configs/config.example.yaml configs/config.yaml
 export ATLAS_DATABASE_URL='postgres://atlas:密码@127.0.0.1:5432/atlas?sslmode=disable&options=-c%20TimeZone%3DUTC'
 # 仅对确认是空库的本地目标：使用 make tools 安装的 Goose
 make migrate-up
-# 可选：启用 Redis
 export ATLAS_REDIS_ADDR='127.0.0.1:6379'
+# 密钥由部署环境注入；仅对本地隔离开发环境可临时生成：
+export ATLAS_AUTH_SECRET="$(openssl rand -base64 32)"
 make run
 ~~~
 
 应用启动不跑迁移。新库初始化及测试见 [迁移说明](migrations/README.md)；已有 Flyway 库须按 [接管运行手册](docs/database/flyway-v3-takeover.md) 操作，不直接跑初始化。
 
-健康检查：GET /health/live 检查进程存活；GET /health/ready 检查 PostgreSQL，以及已配置的 Redis。
+健康检查：GET /health/live 检查进程存活；GET /health/ready 检查 PostgreSQL 和 Redis。受控初始化新库管理员和认证测试见 [认证模块](internal/auth/README.md)。
 
 常用验证：make verify。需要真实 PostgreSQL/Redis 的集成测试时，设置 ATLAS_TEST_DATABASE_URL 和 ATLAS_TEST_REDIS_ADDR。
 

@@ -56,9 +56,6 @@ jobs:
           fi
       - name: Run go vet
         run: go vet ./...
-      - name: Run race tests with PostgreSQL and Redis integration evidence
-        # 输出每个测试的 PASS/SKIP，便于从运行日志核实真实依赖没有被跳过。
-        run: go test -race -count=1 -v ./...
       - name: Build backend
         run: go build ./...
       - name: Build Docker image
@@ -90,10 +87,20 @@ jobs:
           }
           export -f psql pg_dump goose
           bash scripts/db/test-migrations.sh
+      - name: Prepare empty migrated database for authentication integration tests
+        run: |
+          export GOOSE_DBSTRING="$ATLAS_TEST_DATABASE_URL"
+          docker run --rm --network host --entrypoint /goose -e GOOSE_DBSTRING \
+            atlas-api:ci -env=none -dir=migrations -table=public.goose_db_version postgres up
+      - name: Run race tests with PostgreSQL and Redis integration evidence
+        # 下列认证测试只允许使用本任务创建的临时数据库；日志显示实际 PASS/SKIP。
+        run: ATLAS_TEST_AUTH_DATABASE_URL="$ATLAS_TEST_DATABASE_URL" go test -race -count=1 -v ./...
       - name: Smoke test container startup, readiness, and graceful shutdown
         run: |
           set -euo pipefail
+          export ATLAS_AUTH_SECRET="$(openssl rand -base64 32)"
           container_id="$(docker run -d --network host \
+            -e ATLAS_AUTH_SECRET \
             -e ATLAS_DATABASE_URL="$ATLAS_TEST_DATABASE_URL" \
             -e ATLAS_REDIS_ADDR="$ATLAS_TEST_REDIS_ADDR" \
             -e ATLAS_SERVER_ADDRESS=":18080" \
