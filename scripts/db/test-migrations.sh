@@ -92,6 +92,11 @@ test_psql --dbname="$legacy_dsn" < scripts/db/testdata/legacy-v3-fixture.sql
 expect_failure '目标不是空的 Atlas 数据库' migrate "$legacy_dsn" up-to 1
 assert_goose_history "$legacy_dsn" '0'
 
+printf '验证参考库不可用时不会登记 Goose 版本\n'
+expect_failure '参考库必须是 PostgreSQL 17' env ATLAS_DATABASE_URL="$legacy_dsn" \
+    ATLAS_BASELINE_REFERENCE_URL="dbname=${prefix}_missing" bash scripts/db/adopt-flyway-v3.sh
+assert_goose_history "$legacy_dsn" '0'
+
 printf '验证 schema 漂移和历史校验不一致均被拒绝\n'
 test_psql --dbname="$legacy_dsn" -c 'ALTER TABLE public.sys_user ADD COLUMN unexpected text'
 expect_failure '目标数据库结构与 Goose 00001 不一致' adopt
@@ -106,18 +111,18 @@ expect_failure '仅支持原始 Flyway V1–V3' adopt
 assert_goose_history "$legacy_dsn" '0'
 test_psql --dbname="$legacy_dsn" -c "UPDATE public.flyway_schema_history SET checksum = 880261320 WHERE version = '3'"
 
-# 比较全量测试记录和业务 identity 序列；仅排除由 Goose 管理的元数据。
-dump_legacy_data() {
-    pg_dump --no-password --dbname="$legacy_dsn" --data-only --schema=public --no-owner --no-privileges \
+# 对照整个业务 schema、数据和 identity 序列；仅排除由 Goose 管理的元数据。
+dump_legacy() {
+    pg_dump --no-password --dbname="$legacy_dsn" --schema=public --no-owner --no-privileges \
         --exclude-table=public.goose_db_version --exclude-table=public.goose_db_version_id_seq |
         sed -e '/^\\restrict [a-zA-Z0-9]*$/d' -e '/^\\unrestrict [a-zA-Z0-9]*$/d'
 }
 
-printf '验证接管、重复接管以及接管后 Goose 正常识别版本，数据和序列保持不变\n'
-dump_legacy_data > "$workdir/before.sql"
+printf '验证接管、重复接管及 Goose 正常识别版本，结构、数据和序列保持不变\n'
+dump_legacy > "$workdir/before.sql"
 adopt
 adopt
 migrate "$legacy_dsn" up-to 1
 assert_goose_history "$legacy_dsn" '0,1'
-dump_legacy_data > "$workdir/after.sql"
+dump_legacy > "$workdir/after.sql"
 cmp -- "$workdir/before.sql" "$workdir/after.sql"
