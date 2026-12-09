@@ -25,9 +25,9 @@ func Recovery(logger *slog.Logger) gin.HandlerFunc {
 				)
 
 				c.AbortWithStatusJSON(http.StatusInternalServerError, httpx.ErrorResponse{
-					Code:      "internal_error",
-					Message:   "服务器内部错误",
-					RequestID: logging.RequestID(c.Request.Context()),
+					Code: 50000,
+					Msg:  "服务器内部错误",
+					Data: nil,
 				})
 			}
 		}()
