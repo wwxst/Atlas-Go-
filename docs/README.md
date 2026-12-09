@@ -18,6 +18,7 @@
 ## API 与安全
 
 - [前端接口兼容基线](api/frontend-compatibility.md)：从现有 Java 后端迁移的 API 契约。
+- [未来消息通知接口约定](api/future-message-notifications.md)：只作未来需求参考，不代表第一阶段已实现。
 - [认证与会话安全](security/authentication.md)：Token、Redis Session、密码版本、登录保护。
 
 ## 数据库与迁移
