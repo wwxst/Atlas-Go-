@@ -45,22 +45,26 @@ cmd/
 internal/
   app/                 启动装配和生命周期
   config/              环境变量与配置校验
+  transport/
+    http/
+      handler/
+      request/
+      response/
   platform/
     database/          GORM 与 PostgreSQL 连接
     cache/              Redis 客户端
     logging/            slog 结构化日志
     httpserver/         Gin 路由与健康检查
       middleware/
+    mail/
+    sms/
+    oss/
   auth/                登录、Token、Session、验证码
   admin/               系统用户管理
   user/                普通用户管理与个人资料
   settings/            登录渠道、短信和邮件配置
   storage/             本地文件、OSS 和文件元数据
   audit/               必要的登录与管理员操作记录
-  platform/
-    mail/
-    sms/
-    oss/
 migrations/            Goose SQL migrations
 configs/               非敏感默认配置示例
 docs/
