@@ -59,3 +59,20 @@
 - 不允许匿名写入或删除对象。
 - 生产 Bucket 的 ACL、Bucket Policy 和 RAM 权限必须在真实云账号中审核；代码检查不能替代云端审计。
 - 文件访问响应应设置正确 Content-Type、Content-Length 和 X-Content-Type-Options: nosniff。
+
+
+## 7. 现有数据约束参考
+
+以下约束来自旧后端 PostgreSQL schema 和存储设计；Go 实现迁移时应逐项核对真实 schema：
+
+- 本地文件根目录由 UPLOAD_DIR 指定。
+- 阿里云凭据加密密钥由 STORAGE_ENCRYPTION_KEY 提供，Base64 解码后为 32 字节。
+- 旧实现使用 AES-256-GCM；每次加密生成 12 字节随机 nonce，并保留认证标签。
+- 加密主密钥不得写入 PostgreSQL；配置查询不得回传凭据明文。
+- Bucket 名称唯一；Region 保存云厂商真实 Region ID。
+- storage_file.storage_key 限制为 1–1023 个 UTF-8 字节，size_bytes 不得为负数。
+- 本地文件记录 provider=local 且 space_id 为空；OSS 文件记录 provider=aliyun 且 space_id 非空。
+- 旧头像接口只接受 JPG、PNG、WEBP，最大 2 MB、最多 1600 万像素；Go 实现若要调整限制，必须同步前端和 API 契约。
+- 头像访问只开放 GET/HEAD；OSS 头像以 HTTPS 地址重定向。
+
+旧存储文档和后续实施记录在部分细节上曾出现差异。当前前端实际只暴露 PublicRead 选项，因此本文件以公共读为第一阶段契约；任何放宽 ACL 的改动都必须先核对真实前端代码、后端实现和云端权限，不得只根据旧计划文档开放公共写入。
