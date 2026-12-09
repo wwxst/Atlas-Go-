@@ -88,7 +88,7 @@ make run
 - [AGENTS.md](AGENTS.md)：所有开发者和 AI Agent 必须遵守的项目入口规则。
 - [Go 开发规范](docs/development/go-standards.md)：Go 代码组织、错误处理、并发、数据库和安全要求。
 - [质量门禁](docs/development/quality-gates.md)：格式化、静态检查、测试和交付要求。
-- [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立审查和发布审批。
+- [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立审查、自主合并和发布审批。
 - [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。
 - [Java 到 Go 迁移方案](docs/migration/java-to-go.md)：迁移步骤、数据保护和切换要求。
 
