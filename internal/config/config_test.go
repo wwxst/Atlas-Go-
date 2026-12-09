@@ -58,7 +58,6 @@ func TestConfigValidateRejectsInvalidPoolRange(t *testing.T) {
 	}
 }
 
-
 // TestLoadRejectsMissingExplicitConfigFile 验证显式指定的配置文件不存在时必须报错，不能静默回退到默认配置。
 func TestLoadRejectsMissingExplicitConfigFile(t *testing.T) {
 	t.Setenv("ATLAS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
