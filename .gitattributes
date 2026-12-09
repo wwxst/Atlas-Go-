@@ -1,0 +1,2 @@
+# Bash 在 Windows Git Bash 和 Linux CI 中都需要 LF。
+scripts/db/*.sh text eol=lf

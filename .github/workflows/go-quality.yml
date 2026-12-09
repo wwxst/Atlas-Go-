@@ -56,14 +56,40 @@ jobs:
           fi
       - name: Run go vet
         run: go vet ./...
-      - name: Run tests with race detector
-        run: go test -race -count=1 ./...
+      - name: Run race tests with PostgreSQL and Redis integration evidence
+        # 输出每个测试的 PASS/SKIP，便于从运行日志核实真实依赖没有被跳过。
+        run: go test -race -count=1 -v ./...
       - name: Build backend
         run: go build ./...
       - name: Build Docker image
         run: docker build -t atlas-api:ci .
       - name: Verify Goose binary in runtime image
         run: docker run --rm --entrypoint /goose atlas-api:ci -version
+      - name: Validate fresh migrations and Flyway V3 takeover on PostgreSQL 17
+        env:
+          ATLAS_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: atlas
+          PGPASSWORD: ci_only_password
+          PGDATABASE: atlas_test
+        run: |
+          # 使用服务容器自带的 17.x 客户端；Goose 使用待交付镜像内的构建产物。
+          psql() {
+            docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGCLIENTENCODING \
+              "$ATLAS_CI_POSTGRES_CONTAINER" psql "$@"
+          }
+          pg_dump() {
+            docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGCLIENTENCODING \
+              "$ATLAS_CI_POSTGRES_CONTAINER" pg_dump "$@"
+          }
+          goose() {
+            docker run --rm --network host --entrypoint /goose \
+              -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e GOOSE_DRIVER -e GOOSE_DBSTRING \
+              atlas-api:ci "$@"
+          }
+          export -f psql pg_dump goose
+          bash scripts/db/test-migrations.sh
       - name: Smoke test container startup, readiness, and graceful shutdown
         run: |
           set -euo pipefail

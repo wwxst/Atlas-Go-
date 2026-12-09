@@ -28,11 +28,14 @@
 ## 数据库与迁移
 
 - [数据库迁移策略](database/migration-strategy.md)：PostgreSQL 17、Goose、schema 兼容和迁移安全。
+- [当前数据库结构](database/current-schema.md)：七张业务表和时间语义。
+- [Flyway V3 接管运行手册](database/flyway-v3-takeover.md)：从备份演练、结构比对到 Goose 版本登记。
 - [历史 Flyway SQL 参考](database/legacy-flyway/)：旧后端 V1–V3 迁移脚本的参考副本，不由 Goose 自动执行。
 
 ## 迁移计划
 
 - [Java 到 Go 迁移方案](migration/java-to-go.md)：分阶段迁移、数据保护、前后端联调和切换。
+- [开发进度清单](development/progress.md)：阶段任务、交付证据与未完成事项。
 
 ## 可复用模板
 

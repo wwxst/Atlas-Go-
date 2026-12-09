@@ -50,4 +50,4 @@ OSS 空间绑定表，保存 Bucket 名称、真实 Region ID、访问域名和�
 
 ## 时间与更新时间
 
-旧 schema 使用 TIMESTAMP WITHOUT TIME ZONE，并由 PostgreSQL trigger 更新 updated_at。Go 版本必须保持 UTC 语义；若决定改用 timestamptz 或移除 trigger，必须作为单独 schema 决策并完成迁移验证，不能悄悄改变。
+旧 schema 和 [Goose 空库基线](../../migrations/00001_atlas_initial_schema.sql) 均使用 `TIMESTAMP WITHOUT TIME ZONE`。默认值和 `updated_at` 触发器沿用 `LOCALTIMESTAMP`，业务连接须使用 UTC。空库基线保留 V1–V3 的配置及通知场景种子，但不写入历史默认管理员；已有库接管保留所有业务记录和 identity 序列。若改用 `timestamptz` 或移除触发器，必须作为单独 schema 决策并完成迁移验证。
