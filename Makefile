@@ -1,7 +1,6 @@
 GO ?= go
 GOOSE ?= goose
 GOLANGCI_LINT ?= golangci-lint
-DATABASE_URL ?= $(ATLAS_DATABASE_URL)
 
 GOOSE_VERSION ?= v3.30.2
 GOLANGCI_LINT_VERSION ?= v2.15.0
@@ -48,13 +47,16 @@ migrate-create:
 	@test -n "$(name)" || (echo "用法：make migrate-create name=create_user_table" && exit 1)
 	$(GOOSE) -dir migrations -s create "$(name)" sql
 
+# 与服务使用同一连接目标，DATABASE_URL 仅作为未设置 ATLAS_DATABASE_URL 时的兼容回退。
+migrate-status migrate-up: export GOOSE_DBSTRING = $(or $(ATLAS_DATABASE_URL),$(DATABASE_URL))
+
 migrate-status:
-	@test -n "$(DATABASE_URL)" || (echo "请设置 DATABASE_URL 或 ATLAS_DATABASE_URL" && exit 1)
-	$(GOOSE) -dir migrations postgres "$(DATABASE_URL)" status
+	@test -n "$$GOOSE_DBSTRING" || (echo "请设置 DATABASE_URL 或 ATLAS_DATABASE_URL" && exit 1)
+	GOOSE_DRIVER=postgres $(GOOSE) -env=none -dir migrations -table public.goose_db_version status
 
 migrate-up:
-	@test -n "$(DATABASE_URL)" || (echo "请设置 DATABASE_URL 或 ATLAS_DATABASE_URL" && exit 1)
-	$(GOOSE) -dir migrations postgres "$(DATABASE_URL)" up
+	@test -n "$$GOOSE_DBSTRING" || (echo "请设置 DATABASE_URL 或 ATLAS_DATABASE_URL" && exit 1)
+	GOOSE_DRIVER=postgres $(GOOSE) -env=none -dir migrations -table public.goose_db_version up
 
 verify: fmt-check vet test-race build lint
 

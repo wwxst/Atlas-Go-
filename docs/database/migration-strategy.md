@@ -80,7 +80,7 @@ message_notification 表目前只代表已有 schema 配置记录；对应业务
 3. 是否有线上数据、上传文件和 Redis 会话需要保留。
 4. 目标 Goose baseline 如何与已有 schema 对齐。
 
-全新空数据库可以使用经移植和审核的 Goose 初始迁移。已有 Flyway 数据库必须制定显式 baseline/接管方案，并在备份副本上验证；禁止通过删除 flyway_schema_history、删除 volume 或重建数据库绕过问题。
+全新空数据库使用 [Goose 00001](../../migrations/00001_atlas_initial_schema.sql)。已有 Flyway V3 库按 [接管运行手册](flyway-v3-takeover.md) 在备份副本上验证结构和历史后登记版本 `1`，不运行初始 DDL。禁止通过删除 `flyway_schema_history`、删除 volume 或重建数据库绕过问题。
 
 ## 7. 数据迁移与发布
 

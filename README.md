@@ -69,11 +69,15 @@ Go 后端以现有前端实际调用和旧后端接口文档为迁移基线：
 
 ~~~bash
 cp configs/config.example.yaml configs/config.yaml
-export ATLAS_DATABASE_URL='postgres://atlas:密码@127.0.0.1:5432/atlas?sslmode=disable'
+export ATLAS_DATABASE_URL='postgres://atlas:密码@127.0.0.1:5432/atlas?sslmode=disable&options=-c%20TimeZone%3DUTC'
+# 仅对确认是空库的本地目标：使用 make tools 安装的 Goose
+make migrate-up
 # 可选：启用 Redis
 export ATLAS_REDIS_ADDR='127.0.0.1:6379'
 make run
 ~~~
+
+应用启动不跑迁移。新库初始化及测试见 [迁移说明](migrations/README.md)；已有 Flyway 库须按 [接管运行手册](docs/database/flyway-v3-takeover.md) 操作，不直接跑初始化。
 
 健康检查：GET /health/live 检查进程存活；GET /health/ready 检查 PostgreSQL，以及已配置的 Redis。
 
