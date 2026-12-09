@@ -20,7 +20,7 @@ bash scripts/db/adopt-flyway-v3.sh
 make migrate-status
 ```
 
-脚本通过对比 `pg_dump --schema-only` 结果拒绝结构漂移，由 Goose 自己建立 `public.goose_db_version`，然后在事务内锁定并核对历史（版本、文件名、原始 Flyway CRC32 和成功状态），仅登记 Goose 版本 `1`。Goose 版本 `0` 是工具元数据，不代表业务迁移；如果后续核对失败，可能只留下这条记录。相同历史与结构下重复接管不会增加记录；已有其他 Goose 版本时拒绝登记。不要单独执行脚本内部的登记 SQL，也不要手工篡改历史。
+脚本通过对比 `pg_dump --schema-only` 结果拒绝结构漂移，由 Goose 自己建立 `public.goose_db_version`，然后在事务内锁定并核对历史（版本、文件名、原始 Flyway CRC32 和成功状态），并从 PostgreSQL 系统目录拒绝无效或未就绪的索引（`pg_dump` 可能省略它们），通过后仅登记 Goose 版本 `1`。Goose 版本 `0` 是工具元数据，不代表业务迁移；如果后续核对失败，可能只留下这条记录。相同历史与结构下重复接管不会增加记录；已有其他 Goose 版本时拒绝登记。不要单独执行脚本内部的登记 SQL，也不要手工篡改历史。
 
 基线确认后，只有后续新增的 Goose 迁移才需要按发布流程执行；保留 `flyway_schema_history`，Go 服务启动不会执行任何迁移。若 V1–V3 校验值不同，逐环境追溯实际已发布脚本与变更记录，不允许用 `flyway repair` 或直接改历史绕过接管检查。
 

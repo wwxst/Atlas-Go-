@@ -12,14 +12,13 @@ BEGIN
     IF current_schema() IS DISTINCT FROM 'public' THEN
         RAISE EXCEPTION 'Atlas 迁移要求 public 为当前 schema';
     END IF;
+    -- 专用空库除 Goose 元数据外不得有用户关系，不能只检查 public 或已知表名。
     IF EXISTS (
         SELECT 1 FROM pg_catalog.pg_class c
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE (n.nspname = 'public'
-               AND c.relname NOT IN ('goose_db_version', 'goose_db_version_id_seq', 'goose_db_version_pkey'))
-           OR (n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_'
-               AND c.relname IN ('flyway_schema_history', 'sys_user', 'user_account', 'sys_config',
-                                 'storage_space', 'storage_file', 'sms_template', 'message_notification'))
+        WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_'
+          AND (n.nspname <> 'public'
+               OR c.relname NOT IN ('goose_db_version', 'goose_db_version_id_seq', 'goose_db_version_pkey'))
     ) THEN
         RAISE EXCEPTION '目标不是空的 Atlas 数据库；已有 Flyway 库请执行专用接管流程';
     END IF;

@@ -84,6 +84,12 @@ expect_failure 'Atlas 初始基线不可回退' migrate "$fresh_dsn" down
 assert_goose_history "$fresh_dsn" '0,1'
 test_psql --dbname="$fresh_dsn" < scripts/db/testdata/assert-fresh.sql
 
+printf '验证其他 schema 中存在用户关系时拒绝空库初始化\n'
+test_psql --dbname="$legacy_dsn" -c 'CREATE SCHEMA fixture_ops; CREATE TABLE fixture_ops.invoice (id bigint PRIMARY KEY)'
+expect_failure '目标不是空的 Atlas 数据库' migrate "$legacy_dsn" up-to 1
+assert_goose_history "$legacy_dsn" '0'
+test_psql --dbname="$legacy_dsn" -c 'DROP TABLE fixture_ops.invoice; DROP SCHEMA fixture_ops'
+
 printf '验证已有 Flyway 库不会执行 Goose 初始化 DDL\n'
 for sql in docs/database/legacy-flyway/V[123]__*.sql; do
     test_psql --dbname="$legacy_dsn" --single-transaction --file=- < "$sql"
@@ -110,6 +116,14 @@ test_psql --dbname="$legacy_dsn" -c "UPDATE public.flyway_schema_history SET che
 expect_failure '仅支持原始 Flyway V1–V3' adopt
 assert_goose_history "$legacy_dsn" '0'
 test_psql --dbname="$legacy_dsn" -c "UPDATE public.flyway_schema_history SET checksum = 880261320 WHERE version = '3'"
+
+printf '验证失败的并发唯一索引阻止接管\n'
+# 现有配置包含重复值；并发建唯一索引失败后仍留下无效索引，普通结构 dump 可能忽略它。
+expect_failure '23505' test_psql --dbname="$legacy_dsn" -v VERBOSITY=verbose \
+    -c 'CREATE UNIQUE INDEX CONCURRENTLY fixture_invalid_config_value ON public.sys_config(config_value)'
+expect_failure '目标数据库包含无效或未就绪的索引' adopt
+assert_goose_history "$legacy_dsn" '0'
+test_psql --dbname="$legacy_dsn" -c 'DROP INDEX public.fixture_invalid_config_value'
 
 # 对照整个业务 schema、数据和 identity 序列；仅排除由 Goose 管理的元数据。
 dump_legacy() {

@@ -23,6 +23,17 @@ BEGIN
         RAISE EXCEPTION '仅支持原始 Flyway V1–V3 均按顺序成功执行的库；未登记 Goose 基线';
     END IF;
 
+    -- pg_dump 会省略部分无效索引；失败的并发唯一索引仍可能影响业务写入。
+    IF EXISTS (
+        SELECT 1 FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indexrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_'
+          AND NOT (i.indisvalid AND i.indisready AND i.indislive)
+    ) THEN
+        RAISE EXCEPTION '目标数据库包含无效或未就绪的索引；未登记 Goose 基线';
+    END IF;
+
     SELECT array_agg(version_id ORDER BY id), bool_and(is_applied)
     INTO goose_versions, all_applied
     FROM public.goose_db_version;

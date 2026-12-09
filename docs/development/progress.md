@@ -17,8 +17,9 @@
 
 - 基线：远端 `main` 的 `3d92551`，分支 `feat/phase-b-database-baseline`。旧 Java 参考：`atlas-console` 的 `f7d5947ec387cb17170b9a876d9cb71bd775b468`。逐文件对照确认 V2、V3 等同于仓库历史参考；V1 仅省略旧管理员种子，不改变表结构。
 - 测试：静态核对七张表、八个显式索引、七个更新时间触发器、26 条系统配置和四条通知种子；`bash -n`、缺少连接配置时拒绝执行、文档链接及 `git diff --check` 已通过。本机 Redis `PING` 返回 `PONG`，不代表 Go 集成测试通过。
-- 未通过/未执行：默认 Go 代理下载 Go 1.26.0 及项目依赖超时；本机 Go 1.27.1 的 `go test -race` 因无 CGO 编译器失败；`make verify` 因缺 `make` 未运行。没有可用 PostgreSQL 17、Goose 或 Docker，真实迁移测试、镜像验证和 GitHub Actions 尚未执行。
-- 独立审查：报告 1 项高优先级（`DATABASE_URL` 可能覆盖应用连接串）、1 项中优先级（仅导出 `public` 会漏掉跨 schema 外键）。已将 `ATLAS_DATABASE_URL` 作为首选，并改为比较全库结构，增加连接串优先级和跨 schema 回归测试。修复后独立只读复核确认两项均解决；真实运行待验证。
-- 未解决：尚未获得目标环境脱敏备份，不能声称完成实际已有库的接管验收；阶段 C 未启动。
-- 收尾改动：`go test -race -count=1 -v ./...` 记录 PostgreSQL 和 Redis 测试的 `PASS`/`SKIP`；新增参考库不可用拒绝用例，并比较接管前后含结构、主键、索引、约束、数据和序列的快照。上述场景尚未在真实数据库执行。
-- Git 提交及 PR：初始实现 `11e6f74`，验收测试补充 `46e046a`（独立只读复核无阻断发现），开发分支 `feat/phase-b-database-baseline`。Draft PR 尚未创建；官方 `gh` 发行件下载因连接重置和超时未完成，未执行校验失败的文件。最新提交的 Actions 与最终审查证据待登记。
+- CI：[PR #2 的正式验证运行](https://github.com/wwxst/Atlas-Go-/actions/runs/48310634752) 对 `58364b9` 全绿。格式、vet、race、Go 构建、Docker 构建、镜像内 Goose 版本、迁移测试、容器就绪及优雅停止、golangci-lint 均成功。
+- 真实依赖：[验证任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48310634752/job/148326528421) 显示 PostgreSQL 17 和 Redis 服务启动，`TestPostgresConnectionIntegration` 与 `TestRedisConnectionIntegration` 均实际执行并 `PASS`。镜像内 Goose v3.30.2 实际执行空库 `00001`。同一任务在真实 PostgreSQL 17 上通过合成 Flyway V3 样本接管、重复接管、拒绝回退、异常连接/结构/历史拒绝，以及接管前后主键、索引、约束、数据和序列快照相等检查。
+- 独立审查：连接串优先级、跨 schema 外键遗漏已修复并独立复核。针对 `58364b9` 的全量只读复审未发现 P0/P1，发现两项有影响的 P2：空库保护遗漏其他 schema 的非 Atlas 表，结构 dump 可能跳过仍影响写入的无效索引。已加强空库检查和在接管事务内校验索引状态，新增两条 PostgreSQL 回归用例。`00001` 尚未合并或发布，只在隔离 CI 临时库执行过；本次只修正前置检查，不修改原 Flyway 或业务结构。
+- 合并门禁：项目已授权常规开发与合并，但 [研发流程](ai-assisted-workflow.md#阶段-8ci合并与发布) 要求人工在本 PR 的最终 CI 和审查证据齐备后确认。通过后提交人工审批，不绕过分支保护。
+- 未验证：测试使用隔离的合成 V3 数据，不是任何目标环境的脱敏备份；实际切换前仍须按接管手册完成目标备份恢复演练。未操作生产库或启动阶段 C。
+- Git 提交及 PR：初始实现 `11e6f74`，验收测试补充 `46e046a`，开发分支 `feat/phase-b-database-baseline`，[PR #2](https://github.com/wwxst/Atlas-Go-/pull/2)。进度文档更新后的最终提交仍须核对 PR 上的 CI 与独立审查。
