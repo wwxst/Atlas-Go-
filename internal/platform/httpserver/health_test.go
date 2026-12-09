@@ -1,7 +1,9 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,6 +24,7 @@ func TestHealthResponsesUseCamelCaseRequestID(t *testing.T) {
 		name           string
 		path           string
 		expectedStatus int
+		readinessCheck func(context.Context) error
 		handler        func(*HealthHandler, *gin.Context)
 	}{
 		{
@@ -36,6 +39,20 @@ func TestHealthResponsesUseCamelCaseRequestID(t *testing.T) {
 			name:           "就绪检查依赖不可用",
 			path:           "/health/ready",
 			expectedStatus: http.StatusServiceUnavailable,
+			readinessCheck: func(context.Context) error {
+				return errors.New("PostgreSQL 不可用")
+			},
+			handler: func(health *HealthHandler, c *gin.Context) {
+				health.Ready(c)
+			},
+		},
+		{
+			name:           "就绪检查成功",
+			path:           "/health/ready",
+			expectedStatus: http.StatusOK,
+			readinessCheck: func(context.Context) error {
+				return nil
+			},
 			handler: func(health *HealthHandler, c *gin.Context) {
 				health.Ready(c)
 			},
@@ -47,7 +64,7 @@ func TestHealthResponsesUseCamelCaseRequestID(t *testing.T) {
 			router := gin.New()
 			router.Use(middleware.RequestID())
 
-			health := NewHealthHandler(nil, nil, logger)
+			health := NewHealthHandler(logger, testCase.readinessCheck)
 			router.GET(testCase.path, func(c *gin.Context) {
 				testCase.handler(health, c)
 			})

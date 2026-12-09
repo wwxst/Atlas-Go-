@@ -13,6 +13,7 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/config"
 	"github.com/wwxst/Atlas-Go-/internal/platform/cache"
 	"github.com/wwxst/Atlas-Go-/internal/platform/database"
+	"github.com/wwxst/Atlas-Go-/internal/platform/healthcheck"
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpserver"
 	"github.com/wwxst/Atlas-Go-/internal/platform/logging"
 )
@@ -43,7 +44,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, fmt.Errorf("初始化 Redis 客户端失败：%w", err)
 	}
 
-	router := httpserver.New(cfg.Server, logger, db, redisClient)
+	readinessChecker := healthcheck.New(db, redisClient)
+	router := httpserver.New(cfg.Server, logger, readinessChecker.Check)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,

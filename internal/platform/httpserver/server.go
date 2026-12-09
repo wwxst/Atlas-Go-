@@ -2,18 +2,17 @@
 package httpserver
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
-	"gorm.io/gorm"
 
 	"github.com/wwxst/Atlas-Go-/internal/config"
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpserver/middleware"
 )
 
 // New 创建 HTTP 路由。当前只注册健康检查，不预设尚未确认的业务 API。
-func New(cfg config.ServerConfig, logger *slog.Logger, db *gorm.DB, redisClient *redis.Client) *gin.Engine {
+func New(cfg config.ServerConfig, logger *slog.Logger, readinessCheck func(context.Context) error) *gin.Engine {
 	switch cfg.Mode {
 	case "release":
 		gin.SetMode(gin.ReleaseMode)
@@ -26,7 +25,7 @@ func New(cfg config.ServerConfig, logger *slog.Logger, db *gorm.DB, redisClient 
 	router := gin.New()
 	router.Use(middleware.RequestID(), middleware.Recovery(logger), middleware.AccessLog(logger))
 
-	health := NewHealthHandler(db, redisClient, logger)
+	health := NewHealthHandler(logger, readinessCheck)
 	router.GET("/health/live", health.Live)
 	router.GET("/health/ready", health.Ready)
 
