@@ -3,21 +3,21 @@ package apperr
 
 import "fmt"
 
-// Error 表示需要映射为明确 HTTP 状态码和错误码的应用错误。
+// Error 表示需要映射为明确 HTTP 状态码和业务错误码的应用错误。
 type Error struct {
 	Status  int
-	Code    string
+	Code    int
 	Message string
 	cause   error
 }
 
 // New 创建不包含底层原因的应用错误。
-func New(status int, code string, message string) *Error {
+func New(status, code int, message string) *Error {
 	return &Error{Status: status, Code: code, Message: message}
 }
 
 // Wrap 在保留底层错误链的同时，附加对外错误码和安全提示。
-func Wrap(cause error, status int, code string, message string) *Error {
+func Wrap(cause error, status, code int, message string) *Error {
 	return &Error{Status: status, Code: code, Message: message, cause: cause}
 }
 

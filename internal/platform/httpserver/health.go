@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -35,7 +36,7 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 	defer cancel()
 
-	if err := h.db.WithContext(ctx).Exec("SELECT 1").Error; err != nil {
+	if err := h.checkPostgres(ctx); err != nil {
 		logging.FromContext(ctx, h.logger).ErrorContext(ctx, "就绪检查失败：PostgreSQL 不可用", "error", err)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "request_id": logging.RequestID(ctx)})
 		return
@@ -50,4 +51,15 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "ready", "request_id": logging.RequestID(ctx)})
+}
+
+func (h *HealthHandler) checkPostgres(ctx context.Context) error {
+	if h.db == nil {
+		return errors.New("PostgreSQL 数据库未初始化")
+	}
+	sqlDB, err := h.db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.PingContext(ctx)
 }

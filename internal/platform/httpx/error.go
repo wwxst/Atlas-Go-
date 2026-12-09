@@ -1,4 +1,4 @@
-// Package httpx 提供统一 HTTP 错误响应。
+// Package httpx 提供与现有前端契约一致的 HTTP 错误响应。
 package httpx
 
 import (
@@ -12,17 +12,17 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/logging"
 )
 
-// ErrorResponse 是对外统一错误结构，不包含 SQL、堆栈或内部连接信息。
+// ErrorResponse 沿用 Atlas Console 的统一响应结构。
 type ErrorResponse struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
-	RequestID string `json:"request_id,omitempty"`
+	Code int    `json:"code"`
+	Msg  string `json:"msg"`
+	Data any    `json:"data"`
 }
 
-// WriteError 将应用错误转换为 HTTP 响应；未知错误统一返回 500，不向客户端泄露内部细节。
+// WriteError 将应用错误映射为现有 API 契约；未知错误不向客户端泄露内部细节。
 func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 	status := http.StatusInternalServerError
-	code := "internal_error"
+	code := 50000
 	message := "服务器内部错误"
 
 	var applicationError *apperr.Error
@@ -30,7 +30,7 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		if applicationError.Status >= 400 && applicationError.Status <= 599 {
 			status = applicationError.Status
 		}
-		if applicationError.Code != "" {
+		if applicationError.Code > 0 {
 			code = applicationError.Code
 		}
 		if applicationError.Message != "" && status < 500 {
@@ -42,7 +42,5 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		logging.FromContext(c.Request.Context(), logger).ErrorContext(c.Request.Context(), "处理 HTTP 请求失败", "error", err)
 	}
 
-	c.AbortWithStatusJSON(status, ErrorResponse{
-		Code: code, Message: message, RequestID: logging.RequestID(c.Request.Context()),
-	})
+	c.AbortWithStatusJSON(status, ErrorResponse{Code: code, Msg: message, Data: nil})
 }

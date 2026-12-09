@@ -16,13 +16,13 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpx"
 )
 
-func TestWriteErrorUsesApplicationStatusAndSafeMessage(t *testing.T) {
+func TestWriteErrorUsesAtlasResponseContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := gin.New()
 	router.Use(middleware.RequestID())
 	router.GET("/", func(c *gin.Context) {
-		httpx.WriteError(c, logger, apperr.New(http.StatusBadRequest, "invalid_input", "参数不合法"))
+		httpx.WriteError(c, logger, apperr.New(http.StatusBadRequest, 40000, "参数不合法"))
 	})
 
 	response := httptest.NewRecorder()
@@ -36,11 +36,11 @@ func TestWriteErrorUsesApplicationStatusAndSafeMessage(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("解析错误响应失败：%v", err)
 	}
-	if body.Code != "invalid_input" || body.Message != "参数不合法" {
-		t.Fatalf("错误响应内容不符合预期：%+v", body)
+	if body.Code != 40000 || body.Msg != "参数不合法" || body.Data != nil {
+		t.Fatalf("错误响应不符合 Atlas 统一响应结构：%+v", body)
 	}
-	if body.RequestID == "" {
-		t.Fatal("错误响应必须包含 request_id")
+	if response.Header().Get("X-Request-ID") == "" {
+		t.Fatal("响应头必须包含 X-Request-ID")
 	}
 }
 
@@ -49,7 +49,7 @@ func TestWriteErrorDoesNotExposeInternalError(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := gin.New()
 	router.GET("/", func(c *gin.Context) {
-		httpx.WriteError(c, logger, apperr.Wrap(io.ErrUnexpectedEOF, http.StatusInternalServerError, "internal_error", "数据库密码不应暴露"))
+		httpx.WriteError(c, logger, apperr.Wrap(io.ErrUnexpectedEOF, http.StatusInternalServerError, 50000, "数据库密码不应暴露"))
 	})
 
 	response := httptest.NewRecorder()
@@ -60,5 +60,8 @@ func TestWriteErrorDoesNotExposeInternalError(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "数据库密码") {
 		t.Fatalf("内部错误不应泄露到响应：%s", response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"msg":"服务器内部错误"`) {
+		t.Fatalf("服务器错误应使用统一安全提示：%s", response.Body.String())
 	}
 }
