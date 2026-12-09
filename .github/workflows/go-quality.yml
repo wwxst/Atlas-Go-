@@ -57,11 +57,43 @@ jobs:
       - name: Run go vet
         run: go vet ./...
       - name: Run tests with race detector
-        run: go test -race ./...
+        run: go test -race -count=1 ./...
       - name: Build backend
         run: go build ./...
       - name: Build Docker image
         run: docker build -t atlas-api:ci .
+      - name: Verify Goose binary in runtime image
+        run: docker run --rm --entrypoint /goose atlas-api:ci -version
+      - name: Smoke test container startup, readiness, and graceful shutdown
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d --network host \
+            -e ATLAS_DATABASE_URL="$ATLAS_TEST_DATABASE_URL" \
+            -e ATLAS_SERVER_ADDRESS=":18080" \
+            -e ATLAS_SERVER_MODE="release" \
+            atlas-api:ci)"
+          cleanup() {
+            docker rm -f "$container_id" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/health/ready; then
+              echo
+              docker stop --time 15 "$container_id" >/dev/null
+              exit 0
+            fi
+
+            if [ "$(docker inspect -f '{{.State.Running}}' "$container_id")" != "true" ]; then
+              docker logs "$container_id"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          docker logs "$container_id"
+          echo "Atlas API 未能在 30 秒内就绪"
+          exit 1
       - name: Install and run golangci-lint
         run: |
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
