@@ -11,7 +11,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 
 ## 当前状态
 
-已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并空库迁移和 Flyway V3 接管流程。系统用户认证已在阶段 C 分支实现，验收状态见[开发进度](docs/development/progress.md)，不代表已经发布。普通用户、短信、邮件、OSS 等业务 API 不因有兼容文档而视为已交付。
+已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并空库迁移和 Flyway V3 接管流程。系统用户和普通用户认证已在阶段 C 分支实现，验收状态见[开发进度](docs/development/progress.md)，不代表已发布或已完成外部短信、邮箱联调。管理端账号维护、文件存储等能力仍为后续阶段。
 
 开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
 

@@ -25,6 +25,7 @@ type Config struct {
 // AuthConfig 保留旧 JWT 生命周期、登录保护上限和可显式配置的可信代理。
 type AuthConfig struct {
 	Secret         string        `mapstructure:"secret"`
+	CredentialKey  string        `mapstructure:"credential_key"`
 	Issuer         string        `mapstructure:"issuer"`
 	AccessTTL      time.Duration `mapstructure:"access_ttl"`
 	RefreshTTL     time.Duration `mapstructure:"refresh_ttl"`
@@ -89,6 +90,10 @@ func Load() (Config, error) {
 	v.SetEnvPrefix("ATLAS")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
+	// 旧部署可继续使用原凭据加密密钥；显式 Atlas 配置优先。
+	if err := v.BindEnv("auth.credential_key", "ATLAS_AUTH_CREDENTIAL_KEY", "STORAGE_ENCRYPTION_KEY"); err != nil {
+		return Config{}, fmt.Errorf("绑定服务商凭据配置：%w", err)
+	}
 	setDefaults(v)
 
 	configFile := strings.TrimSpace(os.Getenv("ATLAS_CONFIG_FILE"))
@@ -205,6 +210,7 @@ func setDefaults(v *viper.Viper) {
 
 	// Go 使用可解析的时长格式；30 天表示 720 小时。
 	v.SetDefault("auth.secret", "")
+	v.SetDefault("auth.credential_key", "")
 	v.SetDefault("auth.issuer", "web-project")
 	v.SetDefault("auth.access_ttl", 30*time.Minute)
 	v.SetDefault("auth.refresh_ttl", 30*24*time.Hour)

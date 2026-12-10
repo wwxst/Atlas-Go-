@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -22,6 +23,7 @@ type userAccount struct {
 	Password, Phone, Email, Nickname, Avatar *string
 	Status                                   int
 	PasswordVersion                          int64
+	CreatedAt                                time.Time `gorm:"autoCreateTime:false"` // 由数据库 UTC 会话填充，不能使用应用主机的本地时钟。
 }
 
 type repository struct{ db *gorm.DB }
@@ -40,7 +42,7 @@ func (r repository) currentSystem(ctx context.Context, id int64) (systemAccount,
 
 func (r repository) currentUser(ctx context.Context, id int64) (userAccount, error) {
 	var row userAccount
-	err := r.db.WithContext(ctx).Table("user_account").Select("id", "user_no", "phone", "email", "nickname", "avatar", "status", "password_version").Where("id = ?", id).Take(&row).Error
+	err := r.db.WithContext(ctx).Table("user_account").Select("id", "user_no", "phone", "email", "nickname", "avatar", "status", "password_version", "created_at").Where("id = ?", id).Take(&row).Error
 	return row, err
 }
 

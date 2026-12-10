@@ -48,6 +48,9 @@ type Service struct {
 	sessions sessionStore
 	tokens   tokens
 	login    loginProtection
+	codes    codeStore
+	sender   codeSender
+	ids      snowflake
 	logger   *slog.Logger
 }
 
@@ -57,6 +60,9 @@ func NewService(db *gorm.DB, cache *redis.Client, cfg config.AuthConfig, key []b
 		accounts: repository{db: db}, sessions: sessionStore{cache: cache},
 		tokens: tokens{key: key, issuer: cfg.Issuer, accessTTL: cfg.AccessTTL, refreshTTL: cfg.RefreshTTL},
 		login:  loginProtection{slots: make(chan struct{}, cfg.MaxConcurrent), cache: cache, cfg: cfg},
+		codes:  codeStore{cache: cache},
+		sender: newProviderSender(repository{db: db}, cfg.CredentialKey),
+		ids:    snowflake{node: cfg.DatacenterID<<17 | cfg.WorkerID<<12},
 		logger: logger,
 	}
 }

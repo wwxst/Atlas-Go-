@@ -31,6 +31,7 @@ func Register(router *gin.Engine, service *Service, logger *slog.Logger) *Handle
 	system.POST("/logout", h.logout(System))
 	system.GET("/me", h.Require(System), h.systemMe)
 	system.GET("/login-metrics", h.Require(System), func(c *gin.Context) { ok(c, service.login.metrics()) })
+	h.registerUserRoutes(router)
 	return h
 }
 
@@ -53,7 +54,7 @@ func AccountID(c *gin.Context) int64 { return current(c).id }
 func current(c *gin.Context) identity { return c.MustGet(identityKey).(identity) }
 
 func (h *Handler) fail(c *gin.Context, err error) { httpx.WriteError(c, h.logger, err) }
-func ok(c *gin.Context, data any)                 { c.JSON(http.StatusOK, httpx.ErrorResponse{Code: 200, Data: data}) }
+func ok(c *gin.Context, data any)                 { httpx.WriteSuccess(c, data) }
 
 // decodeJSON 限制认证请求体内存并拒绝尾随内容。校验失败不回显输入值。
 func decodeJSON(c *gin.Context, dst any) bool {

@@ -16,6 +16,38 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpx"
 )
 
+// TestWriteSuccessUsesAtlasResponseContract 防止成功响应回退到错误响应的字符串消息，或省略空字段。
+func TestWriteSuccessUsesAtlasResponseContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name string
+		data any
+		want string
+	}{
+		{name: "无数据", want: `null`},
+		{name: "有数据", data: gin.H{"accountId": "123"}, want: `{"accountId":"123"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router := gin.New()
+			router.GET("/", func(c *gin.Context) { httpx.WriteSuccess(c, tc.data) })
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+			var body struct {
+				Code int             `json:"code"`
+				Msg  json.RawMessage `json:"msg"`
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatalf("解析成功响应失败：%v", err)
+			}
+			if response.Code != http.StatusOK || body.Code != 200 || string(body.Msg) != "null" || string(body.Data) != tc.want {
+				t.Fatalf("成功响应不符合 Atlas 统一契约：HTTP %d, %s", response.Code, response.Body)
+			}
+		})
+	}
+}
+
 func TestWriteErrorUsesAtlasResponseContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

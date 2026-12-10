@@ -28,6 +28,8 @@ redis:
 auth:
   # 不在文件内保存真实密钥。使用 ATLAS_AUTH_SECRET 注入 Base64 编码的至少 32 字节密钥。
   secret: ""
+  # SMTP/短信解密使用旧 STORAGE_ENCRYPTION_KEY，未配置时真实发送失败。
+  credential_key: ""
   issuer: "web-project"
   access_ttl: 30m
   refresh_ttl: 720h
