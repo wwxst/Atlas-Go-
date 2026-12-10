@@ -41,6 +41,10 @@ type AuthConfig struct {
 // SigningKey 解码从部署环境注入的 HS256 密钥；错误不包含密钥原文。
 func (a AuthConfig) SigningKey() ([]byte, error) {
 	key, err := base64.StdEncoding.DecodeString(a.Secret)
+	if err != nil {
+		// 旧 Java 部署允许省略标准 Base64 的末尾填充，不更换实际签名密钥。
+		key, err = base64.RawStdEncoding.DecodeString(a.Secret)
+	}
 	if err != nil || len(key) < 32 {
 		return nil, errors.New("ATLAS_AUTH_SECRET 必须是解码后至少 32 字节的 Base64 密钥")
 	}
@@ -170,7 +174,7 @@ func (c Config) Validate() error {
 		return errors.New("登录保护并发或请求次数配置不合法")
 	}
 	if c.Auth.DatacenterID < 0 || c.Auth.DatacenterID > 31 || c.Auth.WorkerID < 0 || c.Auth.WorkerID > 31 {
-		return errors.New("Snowflake 节点编号须在 0 到 31 之间")
+		return errors.New("雪花 ID 节点编号须在 0 到 31 之间")
 	}
 
 	switch strings.ToLower(c.Logging.Level) {

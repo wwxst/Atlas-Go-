@@ -33,5 +33,6 @@
 - 初期 Go 依赖下载因 IPv6 超时失败；使用官方代理的 IPv4 下载后，按原 `go.sum` 校验补齐依赖。发现并修复一个未使用导入。最新 Go 代码的 `go test -count=1 -v ./...`、`go vet ./...` 和 `go build ./...` 均返回成功：Java JWT/bcrypt 样本、SSL/STARTTLS 隔离 SMTP、AES-256-GCM 向量，以及真实 Redis 8.10.1 的连接和验证码集成实际通过；两类账号的 PostgreSQL/Redis 联合测试与 PostgreSQL 连接测试因缺独占库跳过，Windows 本机无 CGO 编译器，未运行 `-race`。
 - 独立预审发现账号归属、UTC 注册时间、SMTP 7 位正文兼容和换绑错误优先级问题，已修复并补回归。账号绑定和 SMTP 回归已在本地实际运行；UTC 和换绑回归尚待 PostgreSQL/Redis 联合测试。预审不是对最终提交的独立复审。
 - 已在仓库外的临时目录准备 PostgreSQL 17.12，主要可执行文件的 EnterpriseDB Authenticode 签名有效；未启动数据库。工具拦截下载后执行官方 Goose v3.30.2 的命令，未运行迁移或联合测试。
-- 工具 Auto mode 拦截本地提交，未执行推送，PR #4 仍指向 `e4e2896`。不以该提交的检查证明工作区通过。已静态核对管理端登录、刷新、`/me` 和退出；真实外部短信/SMTP、浏览器联调及最终提交审查未验收。
+- 原 Auto mode 提交阻塞已解除。[PR #4](https://github.com/wwxst/Atlas-Go-/pull/4) 的 `15eb51b` 在 [CI 48451911193](https://github.com/wwxst/Atlas-Go-/actions/runs/48451911193) 实际通过 PostgreSQL 17/Goose 迁移和接管、`-race`、真实 PostgreSQL 和 Redis 联合测试（系统用户、普通用户和验证码）、构建和容器冒烟；`golangci-lint` 的 4 项诊断使整次 CI 失败，不能作为合并证据。
+- 对 `15eb51b` 的独立审查发现旧 Base64 密钥填充、Redis 非幂等命令自动重试、认证请求体读取期限和旧 SMTP `NONE` 兼容问题。已修复前三项和 4 项 lint 诊断；新增回归和真实 Redis、本地全量非 race 测试、vet、构建通过，改动需在新提交重新跑 CI 和独立复审。已静态核对管理端登录、刷新、`/me` 和退出；真实外部短信/SMTP、浏览器联调未验收。
 - 旧 `NONE` 明文 SMTP 未实现；保留 `SSL` 和 `STARTTLS`，未修改既有 API 兼容基线。仍需确认该差异；旧环境依赖 `NONE` 时，切换前必须先迁移到经过验证的 TLS 中继。

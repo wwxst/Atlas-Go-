@@ -46,7 +46,7 @@ func TestJWTContract(t *testing.T) {
 		{"账号类型", codec, unknownAccount, accessToken, now},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, _, err := test.codec.verify(test.raw, test.use, test.now); !errors.Is(err, invalidToken) {
+			if _, _, err := test.codec.verify(test.raw, test.use, test.now); !errors.Is(err, errInvalidToken) {
 				t.Fatal("错误凭据不应通过")
 			}
 		})

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -56,14 +57,26 @@ func current(c *gin.Context) identity { return c.MustGet(identityKey).(identity)
 func (h *Handler) fail(c *gin.Context, err error) { httpx.WriteError(c, h.logger, err) }
 func ok(c *gin.Context, data any)                 { httpx.WriteSuccess(c, data) }
 
-// decodeJSON 限制认证请求体内存并拒绝尾随内容。校验失败不回显输入值。
+const authBodyReadTimeout = 5 * time.Second
+
+// decodeJSON 限制认证请求体大小及读取时间，并拒绝尾随内容而不回显输入值。
+// 只在读到 EOF 后清除期限；失败时服务器丢弃剩余请求体也不能无限等待。
 func decodeJSON(c *gin.Context, dst any) bool {
+	controller := http.NewResponseController(c.Writer)
+	deadlineErr := controller.SetReadDeadline(time.Now().Add(authBodyReadTimeout))
+	if deadlineErr != nil && !errors.Is(deadlineErr, http.ErrNotSupported) {
+		return false
+	}
 	d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
 	if err := d.Decode(dst); err != nil {
 		return false
 	}
 	var extra json.RawMessage
-	return errors.Is(d.Decode(&extra), io.EOF)
+	if !errors.Is(d.Decode(&extra), io.EOF) {
+		return false
+	}
+	// httptest 的 ResponseRecorder 不支持连接期限，生产 net/http writer 支持。
+	return deadlineErr != nil || controller.SetReadDeadline(time.Time{}) == nil
 }
 
 func bearer(c *gin.Context) string {

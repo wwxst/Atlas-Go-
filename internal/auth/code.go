@@ -100,7 +100,7 @@ func (s codeStore) reserve(ctx context.Context, scene codeScene, c contact, acco
 	case result == 2:
 		return codeLimit
 	default:
-		return errors.New("Redis 返回未知验证码预留结果")
+		return errors.New("验证码预留返回未知的 Redis 结果")
 	}
 }
 

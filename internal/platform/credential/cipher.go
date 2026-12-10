@@ -15,6 +15,10 @@ type Cipher struct{ Key string }
 
 func (c Cipher) gcm() (cipher.AEAD, error) {
 	key, err := base64.StdEncoding.DecodeString(c.Key)
+	if err != nil {
+		// 旧 Java 部署的加密密钥可能省略标准 Base64 填充；密钥长度仍须严格匹配。
+		key, err = base64.RawStdEncoding.DecodeString(c.Key)
+	}
 	if err != nil || len(key) != 32 {
 		return nil, errors.New("请配置 Base64 编码的 32 字节 STORAGE_ENCRYPTION_KEY")
 	}

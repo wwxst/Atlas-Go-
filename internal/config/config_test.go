@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"os"
@@ -35,6 +36,23 @@ func testSecret() string {
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	return base64.StdEncoding.EncodeToString(key)
+}
+
+// TestSigningKeyLegacyBase64 验证同一旧签名密钥有无填充均解码为原始字节。
+func TestSigningKeyLegacyBase64(t *testing.T) {
+	want := bytes.Repeat([]byte{0xfb}, 32)
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		cfg := AuthConfig{Secret: encoding.EncodeToString(want)}
+		got, err := cfg.SigningKey()
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatal("Base64 填充差异不应改变签名密钥")
+		}
+	}
+	for _, encoded := range []string{"invalid=", base64.RawStdEncoding.EncodeToString(want[:31])} {
+		if _, err := (AuthConfig{Secret: encoded}).SigningKey(); err == nil {
+			t.Fatal("无效格式或过短密钥不能通过")
+		}
+	}
 }
 
 func TestConfigValidateRequiresAuthDependencies(t *testing.T) {

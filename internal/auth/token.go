@@ -74,7 +74,7 @@ type tokens struct {
 	accessTTL, refreshTTL time.Duration
 }
 
-var invalidToken = errors.New("JWT 无效")
+var errInvalidToken = errors.New("JWT 无效")
 
 const jwtHeader = `{"alg":"HS256","typ":"JWT"}`
 
@@ -103,36 +103,36 @@ func (t tokens) signature(input string) []byte {
 func (t tokens) verify(raw, use string, now time.Time) (claims, int64, error) {
 	var c claims
 	if len(raw) > 4096 {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	parts := strings.Split(raw, ".")
 	if len(parts) != 3 {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	encoding := base64.RawURLEncoding.Strict()
 	sig, err := encoding.DecodeString(parts[2])
 	if err != nil || !hmac.Equal(sig, t.signature(parts[0]+"."+parts[1])) {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	header, err := encoding.DecodeString(parts[0])
 	if err != nil {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	var h struct {
 		Algorithm string          `json:"alg"`
 		Critical  json.RawMessage `json:"crit"`
 	}
 	if json.Unmarshal(header, &h) != nil || h.Algorithm != "HS256" || len(h.Critical) != 0 {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	payload, err := encoding.DecodeString(parts[1])
 	if err != nil || json.Unmarshal(payload, &c) != nil {
-		return c, 0, invalidToken
+		return c, 0, errInvalidToken
 	}
 	id, err := strconv.ParseInt(c.Subject, 10, 64)
 	version := c.version(c.AccountType)
 	if err != nil || id < 1 || c.Issuer != t.issuer || c.Expires <= now.Unix() || c.NotBefore > now.Unix() || c.TokenType != use || c.AccountType.scope() == "" || c.Scope != c.AccountType.scope() || !validSessionID(c.SessionID) || version == nil || *version < 0 {
-		return claims{}, 0, invalidToken
+		return claims{}, 0, errInvalidToken
 	}
 	return c, id, nil
 }
@@ -157,7 +157,7 @@ func validSessionID(id string) bool {
 			}
 			continue
 		}
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
