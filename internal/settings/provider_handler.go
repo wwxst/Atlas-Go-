@@ -146,7 +146,7 @@ func (req emailUpdate) valid() bool {
 		return false
 	}
 	for _, ch := range req.Host {
-		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '.' || ch == '-') {
+		if (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '.' && ch != '-' {
 			return false
 		}
 	}

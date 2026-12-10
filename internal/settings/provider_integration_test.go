@@ -227,8 +227,7 @@ func testProviderLockOrder(t *testing.T, ctx context.Context, db *gorm.DB, servi
 	defer deadline.Stop()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	observed := false
-	for !observed {
+	for {
 		// 间接等待者可能先被另一个等待者阻挡，再递归追溯到本事务。
 		var count int64
 		err := db.WithContext(ctx).Raw(`WITH RECURSIVE waiting(pid) AS (
@@ -240,7 +239,6 @@ func testProviderLockOrder(t *testing.T, ctx context.Context, db *gorm.DB, servi
 			t.Fatal("观察数据库锁等待失败")
 		}
 		if count >= 2 {
-			observed = true
 			break
 		}
 		select {
@@ -258,7 +256,7 @@ func testProviderLockOrder(t *testing.T, ctx context.Context, db *gorm.DB, servi
 	close(results)
 	for err := range results {
 		var appErr *apperr.Error
-		if err != nil && !(errors.As(err, &appErr) && appErr.Code == 40018) {
+		if err != nil && (!errors.As(err, &appErr) || appErr.Code != 40018) {
 			t.Fatal("交叉入口并发更新发生错误或死锁")
 		}
 	}
