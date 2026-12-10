@@ -92,9 +92,18 @@ jobs:
           export GOOSE_DBSTRING="$ATLAS_TEST_DATABASE_URL"
           docker run --rm --network host --entrypoint /goose -e GOOSE_DBSTRING \
             atlas-api:ci -env=none -dir=migrations -table=public.goose_db_version postgres up
+      - name: Prepare isolated settings database
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U atlas atlas_settings_test
+          export GOOSE_DBSTRING="postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_settings_test?sslmode=disable"
+          docker run --rm --network host --entrypoint /goose -e GOOSE_DBSTRING \
+            atlas-api:ci -env=none -dir=migrations -table=public.goose_db_version postgres up
       - name: Run race tests with PostgreSQL and Redis integration evidence
-        # 下列认证测试只允许使用本任务创建的临时数据库；日志显示实际 PASS/SKIP。
-        run: ATLAS_TEST_AUTH_DATABASE_URL="$ATLAS_TEST_DATABASE_URL" go test -race -count=1 -v ./...
+        # 两组测试均使用本任务新建的独占库，避免各包并发修改认证配置和测试账号。
+        env:
+          ATLAS_TEST_AUTH_DATABASE_URL: ${{ env.ATLAS_TEST_DATABASE_URL }}
+          ATLAS_TEST_SETTINGS_DATABASE_URL: postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_settings_test?sslmode=disable
+        run: go test -race -count=1 -v ./...
       - name: Smoke test container startup, readiness, and graceful shutdown
         run: |
           set -euo pipefail
