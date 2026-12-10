@@ -61,7 +61,9 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, fmt.Errorf("配置可信代理失败：%w", err)
 	}
 	authHandler := auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
-	settings.Register(router.Group("/api/sys-user", authHandler.Require(auth.System)), settings.NewService(db), logger)
+	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
+	settings.Register(systemGroup, settings.NewService(db), logger)
+	settings.RegisterProviders(systemGroup, settings.NewProviderService(db, cfg.Auth.CredentialKey), logger)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,

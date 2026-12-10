@@ -11,7 +11,7 @@
 | C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已合并 | JWT/Session、权限和真实 PostgreSQL/Redis 测试通过 |
 | C-02 | 普通用户与验证码（依赖 C-01） | 已合并 | 账号、验证码与隔离 TLS SMTP 测试通过；目标外部服务切换验收待办保留 |
 | C-03 | 阶段 C 代码验收（依赖 C-01/C-02） | 已合并 | 最终提交 CI 和独立审查通过；目标环境及浏览器联调留待切换验收 |
-| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01 渠道配置首切片已实现，待真实集成和审查 |
+| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01 最终 CI/独立审查通过、合并受工具审批阻塞；D-04 服务商配置本地实现中 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
 
@@ -41,7 +41,14 @@
 ## 阶段 C 合并及阶段 D 启动
 
 - [PR #4](https://github.com/wwxst/Atlas-Go-/pull/4) 最终头提交 `3559c6d` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48459931250) 全绿，日志确认新增 SMTP、两类账号及 PostgreSQL/Redis 集成实际 PASS；race、迁移、构建、冒烟及 lint 全部通过。最终文档/测试增量独立审查无阻断问题，结合此前 `a1549b8` 的独立复审关闭代码问题。
-- 工具允许后已转 Ready 并 squash 合并为 `fcecb5d8562fa9afc08c04e5c3bf10989bb6431b`；远端 main 核验一致，本地 main 快进且文件树与已验收 `3559c6d` 完全一致。合并后 [main CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48461572570) 仍须核验最终结果。不操作生产。
+- 工具允许后已转 Ready 并 squash 合并为 `fcecb5d8562fa9afc08c04e5c3bf10989bb6431b`；远端 main 核验一致，本地 main 快进且文件树与已验收 `3559c6d` 完全一致。合并后 [main CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48461572570) 已实际核验为 completed/success。不操作生产。
 - 阶段 D 分支 `feat/phase-d-management` 从该 main 切出。已核对旧 Java 的 AuthChannel Controller/Service/DTO/测试与已确认契约，实现 D-01 登录渠道 GET/PUT、固定行锁事务及配置缺失回滚，挂载系统用户鉴权；服务商配置、账号管理和模板管理尚待后续切片。
 - 新增独占 settings 数据库及真实集成测试，避免与 auth 并发污染。当前本机全量非 race test/vet/build 通过，缺 PostgreSQL/Redis 环境而跳过集成，不代表集成通过；后续提交需 CI 与独立审查。
 - 正式切换待办继续保留：目标 SMTP TLS 中继真实投递、旧 NONE 迁移、云短信、浏览器联调及数据库备份恢复演练。均不得冒充已经完成；SMTP 目标验证不阻塞后续研发。
+
+## 阶段 D 切片验收与后续开发
+
+- D-01 最终提交 `0681a1bb124bc5fdba348958c7a2eb699a151a95` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48462547216) 已核验全部成功。[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48462547216/job/148866276766) 中 `TestChannelsIntegration`、系统/普通用户、验证码和 PostgreSQL/Redis 连接用例均实际 PASS，无集成 SKIP；race、迁移/接管、构建、冒烟及 lint 成功。独立只读审查精确覆盖全部 12 文件，无阻断项；并发压力回归不作为确定性锁重叠证明。
+- [PR #5](https://github.com/wwxst/Atlas-Go-/pull/5) 合并命令被工具审批拒绝，整个复合命令未执行；后续仅更新描述/转 Ready 的命令也被外部写入审批拒绝，未执行。PR 仍为 Draft、未合并，main 仍为阶段 C 的 `fcecb5d`；不绕过权限或伪称已更新 GitHub。已确认的第一阶段常规门禁合并授权不等于工具审批已放行。
+- `feat/phase-d-provider-settings` 从 D-01 的 `0681a1b` 切出，保留 D-01 最终提交不变，继续独立 D-04 切片。已核对旧 Java 服务商 Controller/Service/DTO/VO 与前端调用，实现登录方式/短信服务商选择、阿里云/腾讯云/SMTP 配置 GET/PUT；显式多行事务、密钥加密/留空保留、不回传、SMTP TLS-only。未修改历史迁移，未访问外部消息提供商。
+- 新增表单边界单元测试和接入 settings 独占生命周期的真实集成场景（含故障触发器回滚、跨入口锁等待观测）。本机全量非 race test、vet/build 及文档链接检查通过；缺 PostgreSQL/Redis，集成实际 SKIP，race/lint/Docker/完整 CI 未执行。D-01 的旧 CI 不能作为本次 D-04 证据；新切片仍需最终代码的真实集成、CI 和独立审查。

@@ -11,7 +11,7 @@ import (
 
 type repository struct{ db *gorm.DB }
 
-// load 只读取渠道布尔值；锁顺序统一按配置键排序，避免交叉更新死锁。
+// load 只读取明确指定的配置键；锁顺序统一按配置键排序，避免交叉更新死锁。
 func (r repository) load(ctx context.Context, keys []string, lock bool) (map[string]string, error) {
 	var rows []struct{ ConfigKey, ConfigValue string }
 	q := r.db.WithContext(ctx).Table("sys_config").Select("config_key", "config_value").Where("config_key IN ?", keys).Order("config_key ASC")
@@ -19,7 +19,7 @@ func (r repository) load(ctx context.Context, keys []string, lock bool) (map[str
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	if err := q.Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("读取渠道开关失败：%w", err)
+		return nil, fmt.Errorf("读取系统设置失败：%w", err)
 	}
 	values := make(map[string]string, len(rows))
 	for _, row := range rows {
@@ -32,10 +32,10 @@ func (r repository) load(ctx context.Context, keys []string, lock bool) (map[str
 func (r repository) update(ctx context.Context, key, value string) error {
 	result := r.db.WithContext(ctx).Table("sys_config").Where("config_key = ?", key).Update("config_value", value)
 	if result.Error != nil {
-		return fmt.Errorf("写入渠道开关失败：%w", result.Error)
+		return fmt.Errorf("写入系统设置失败：%w", result.Error)
 	}
 	if result.RowsAffected != 1 {
-		return errors.New("认证渠道配置未写入预期记录")
+		return errors.New("系统设置未写入预期记录")
 	}
 	return nil
 }
