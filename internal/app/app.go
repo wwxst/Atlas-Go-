@@ -17,6 +17,7 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/healthcheck"
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpserver"
 	"github.com/wwxst/Atlas-Go-/internal/platform/logging"
+	"github.com/wwxst/Atlas-Go-/internal/settings"
 )
 
 // App 持有应用运行期间使用的资源。资源的创建和关闭都在这里集中管理。
@@ -59,7 +60,10 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		application.Close()
 		return nil, fmt.Errorf("配置可信代理失败：%w", err)
 	}
-	auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
+	authHandler := auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
+	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
+	settings.Register(systemGroup, settings.NewService(db), logger)
+	settings.RegisterProviders(systemGroup, settings.NewProviderService(db, cfg.Auth.CredentialKey), logger)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,
