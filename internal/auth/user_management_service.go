@@ -96,11 +96,10 @@ func (s userManagementService) edit(ctx context.Context, id int64, input managed
 		}
 		var online bool
 		if row.Status == 1 {
-			ids, err := s.sessions.onlineIDs(ctx, User, []int64{row.ID})
+			online, err = s.sessions.isOnline(ctx, User, row.ID)
 			if err != nil {
 				return err
 			}
-			online = ids[row.ID]
 		}
 		result = row.view(online)
 		return nil

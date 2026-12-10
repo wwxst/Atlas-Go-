@@ -84,6 +84,14 @@ func testManagedUsers(t *testing.T, ctx context.Context, db *gorm.DB, cache *red
 	if len(rows) != 1 || rows[0].ID != "42" {
 		t.Fatal("相同创建时间应按 ID 同向排序")
 	}
+	rows = page("?createdAtOrder=asc&page=2&pageSize=1", 2, 2, 1)
+	if len(rows) != 1 || rows[0].ID != "9007199254740993" {
+		t.Fatal("第二页应按偏移返回下一条记录")
+	}
+	rows = page("?keyword=139001&status=0", 1, 1, 10)
+	if len(rows) != 1 || rows[0].ID != "42" {
+		t.Fatal("关键词应匹配手机号")
+	}
 	rows = page("?keyword=dIsAbLeD&status=0", 1, 1, 10)
 	if len(rows) != 1 || rows[0].ID != "42" {
 		t.Fatal("昵称大小写不敏感搜索/状态筛选错误")
@@ -149,7 +157,20 @@ waitForExpiry:
 	if len(rows) != 1 || rows[0].Online {
 		t.Fatal("活动状态过期后必须显示离线")
 	}
-	if err := cache.Del(ctx, "auth:presence:USER:42").Err(); err != nil {
-		t.Fatal("清理停用用户测试标记失败")
+	// 单账号编辑必须区分缺键和类型错误；列表的 MGET 在这两种情况下都会返回空元素。
+	if _, err := cache.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		p.RPush(ctx, presence, "synthetic-wrong-type")
+		p.Expire(ctx, presence, time.Minute)
+		return nil
+	}); err != nil {
+		t.Fatal("准备在线键类型错误失败")
+	}
+	call("PUT", accountPath, adminToken, `{"nickname":"Unexpected update","email":"new-profile@example.invalid"}`, 500, 50000)
+	rows = page("?keyword=111111", 1, 1, 10)
+	if len(rows) != 1 || rows[0].Nickname == nil || *rows[0].Nickname != "Edited Profile" || rows[0].Phone == nil || *rows[0].Phone != "13800138000" || rows[0].Email != nil {
+		t.Fatal("在线键类型错误必须回滚资料更新")
+	}
+	if err := cache.Del(ctx, presence, "auth:presence:USER:42").Err(); err != nil {
+		t.Fatal("清理合成活动标记失败")
 	}
 }
