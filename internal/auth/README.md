@@ -9,6 +9,22 @@
 - 通过 PostgreSQL 中现有配置实际调用阿里云、腾讯云或 SMTP。发送密钥由 `STORAGE_ENCRYPTION_KEY` 或优先的 `ATLAS_AUTH_CREDENTIAL_KEY` 解密；密钥缺失或发送失败返回 500，不提供模拟成功。SMTP 仅支持 `SSL`/`STARTTLS`，禁止 `NONE`，TLS 失败不得降级。该决策已正式确认；目标环境 TLS 中继真实投递及旧 `NONE` 配置迁移是正式切换前的验收条件，不阻塞代码合并。
 - 写入/校验失败不会生成有效会话或代替成功；活动状态独立于权限。密码哈希和 Token 不写日志，错误响应不会回显凭据。
 
+## 管理端系统用户（D-02）
+
+`Handler.RegisterSystemManagement` 在系统用户鉴权组挂载 `GET/POST /api/sys-user/sys-users`、`PUT /api/sys-user/sys-users/{id}`、`PATCH /api/sys-user/sys-users/{id}/status` 和 `PATCH /api/sys-user/sys-users/{id}/password`。列表、创建和编辑只返回安全资料、数字 ID、数据库时间和在线标志；已有头像引用映射为 `/files/{id}`。删除、头像上传和文件访问尚未实现。
+
+`systemManagementService` 负责写事务和 ID 1 停用保护。创建由 identity 分配 ID；用户名大小写不敏感唯一性由 PostgreSQL 保证。编辑只写用户名和昵称。创建和编辑回显前重读真实资料，在线读取失败回滚。密码使用 bcrypt；状态写入（含同状态提交）或重置密码原子递增 `auth_version`，旧 Access/Refresh 无法通过数据库校验，无需批量删除 Redis Session。
+
+`go test ./internal/auth -run TestManagedSystem` 验证表单和分页边界；`TestChannelsIntegration` 在迁移后的 settings 独占库及真实 Redis 验证鉴权、分页、写入、回滚和凭据失效。缺少依赖时跳过不算验收通过。
+
+## 管理端普通用户（D-03）
+
+开发分支通过 `Handler.RegisterUserManagement` 在已要求系统用户身份的路由组挂载 `GET /api/sys-user/users`、`PUT /api/sys-user/users/{id}`，不挂载启停路由。参见[阶段 D 设计](../../docs/design/phase-d-management.md)中的启停兼容差异。
+
+管理 Handler 与独立的 `userManagementService` 复用既有 GORM Repository、联系方式规范化及 Redis 活动标记。列表只查安全字段、一次 MGET 查询活跃账号；停用账号离线。编辑在 Service 事务中完整替换昵称、手机号、邮箱，至少保留一种联系方式，不受渠道开关限制，不改密码、版本、状态或会话。冲突由 PostgreSQL 唯一约束兜底；写后重读真实资料和时间，在线查询失败则回滚。列表/编辑沿用字符串 ID、无时区后缀的 UTC 时间和既有包装。
+
+`go test ./internal/auth -run TestManagedUser` 验证输入边界；实际分页、编辑、权限与在线状态由 settings 独占库的 `TestChannelsIntegration` 覆盖，在线依赖故障后的写入回滚由 `TestUserAuthIntegration` 覆盖。依赖缺失导致 SKIP 不算验收通过。
+
 ## 空库初始化管理员
 
 先在确认为空的目标库执行 Goose。通过受控工具将一行新密码传给 `atlas-api bootstrap-admin <用户名> <昵称>` 的标准输入。不要把密码放到参数或 shell 历史中。可使用 `go run ./cmd/api bootstrap-admin <用户名> <昵称>`（相同标准输入），镜像则用 `docker run -i ... <镜像> bootstrap-admin <用户名> <昵称>` 并注入正常配置。仅允许空 `sys_user` 且身份序列尚未分配 ID 1 的库；不会覆盖已有账号或调整历史序列。
