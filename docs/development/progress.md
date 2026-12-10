@@ -8,10 +8,10 @@
 | B-01 | 移植 Flyway V1–V3 的最终结构（依赖 A-01） | 已合并 | `migrations/00001_atlas_initial_schema.sql`；PostgreSQL 17 空库初始化与约束、触发器、种子及主键语义验证通过 |
 | B-02 | 已有 V3 库基线接管（依赖 B-01） | 已合并 | `scripts/db/adopt-flyway-v3.sh`、`scripts/db/record-flyway-v3-baseline.sql`、`docs/database/flyway-v3-takeover.md`；合成 V3 接管、异常拒绝、结构和数据保留验证通过 |
 | B-03 | 真实集成测试、独立审查和交付（依赖 B-01/B-02） | 已合并 | `scripts/db/test-migrations.sh`、`scripts/db/testdata/`、`.github/workflows/go-quality.yml`；真实数据库用例和代码门禁通过，独立复审没有阻断问题 |
-| C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已实现，待 CI | `internal/auth`、启动配置、受控管理员初始化；待真实 PostgreSQL/Redis 验证 |
-| C-02 | 普通用户与验证码（依赖 C-01） | 已实现，待 CI | 注册、登录、找回密码、资料与换绑、Redis 验证码及服务商发送；外部服务商待验收 |
-| C-03 | 阶段 C 验收（依赖 C-01/C-02） | 待验证 | 旧前端、哈希、Token、Session、权限和 CI |
-| D | 用户管理和系统设置（依赖 C） | 待开发 | 暂无 |
+| C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已合并 | JWT/Session、权限和真实 PostgreSQL/Redis 测试通过 |
+| C-02 | 普通用户与验证码（依赖 C-01） | 已合并 | 账号、验证码与隔离 TLS SMTP 测试通过；目标外部服务切换验收待办保留 |
+| C-03 | 阶段 C 代码验收（依赖 C-01/C-02） | 已合并 | 最终提交 CI 和独立审查通过；目标环境及浏览器联调留待切换验收 |
+| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01 渠道配置首切片已实现，待真实集成和审查 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
 
@@ -37,3 +37,11 @@
 - 对 `15eb51b` 的独立审查发现旧 Base64 密钥填充、Redis 非幂等命令自动重试、认证请求体读取期限和旧 SMTP `NONE` 兼容问题。已修复前三项和 4 项 lint 诊断；新增回归和真实 Redis、本地全量非 race 测试、vet、构建通过，改动需在新提交重新跑 CI 和独立复审。已静态核对管理端登录、刷新、`/me` 和退出；真实外部短信/SMTP、浏览器联调未验收。
 - `a1549b8` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941) 全部通过；[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941/job/148834456921) 确认两类账号、验证码及 PostgreSQL/Redis 集成用例实际执行。独立复审关闭 Base64、Redis 重试及请求体期限三项问题，无新代码缺陷；当时的 SMTP 决策现已正式确认。
 - 2026-12-10 正式确认 Go 仅支持 `SSL`/`STARTTLS`、禁止 `NONE`；已同步 PRD、API 契约和切换清单。目标 TLS 中继真实邮件投递与旧 `NONE` 配置迁移保留为正式切换验收条件，不阻塞代码合并或后续研发。补充配置拒绝及 STARTTLS 未声明/升级失败时禁止明文认证和投递的环回测试，新提交仍须通过 CI 和独立审查。本次跟进在 Go 1.26.12 下独立运行 SMTP 源文件及测试：SSL/STARTTLS 正常投递、证书拒绝、NONE 配置拒绝、STARTTLS 扩展缺失/升级失败的实际环回测试连续五次通过；针对性 vet 与差异检查通过，完整依赖集成由 CI 验证。
+
+## 阶段 C 合并及阶段 D 启动
+
+- [PR #4](https://github.com/wwxst/Atlas-Go-/pull/4) 最终头提交 `3559c6d` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48459931250) 全绿，日志确认新增 SMTP、两类账号及 PostgreSQL/Redis 集成实际 PASS；race、迁移、构建、冒烟及 lint 全部通过。最终文档/测试增量独立审查无阻断问题，结合此前 `a1549b8` 的独立复审关闭代码问题。
+- 工具允许后已转 Ready 并 squash 合并为 `fcecb5d8562fa9afc08c04e5c3bf10989bb6431b`；远端 main 核验一致，本地 main 快进且文件树与已验收 `3559c6d` 完全一致。合并后 [main CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48461572570) 仍须核验最终结果。不操作生产。
+- 阶段 D 分支 `feat/phase-d-management` 从该 main 切出。已核对旧 Java 的 AuthChannel Controller/Service/DTO/测试与已确认契约，实现 D-01 登录渠道 GET/PUT、固定行锁事务及配置缺失回滚，挂载系统用户鉴权；服务商配置、账号管理和模板管理尚待后续切片。
+- 新增独占 settings 数据库及真实集成测试，避免与 auth 并发污染。当前本机全量非 race test/vet/build 通过，缺 PostgreSQL/Redis 环境而跳过集成，不代表集成通过；后续提交需 CI 与独立审查。
+- 正式切换待办继续保留：目标 SMTP TLS 中继真实投递、旧 NONE 迁移、云短信、浏览器联调及数据库备份恢复演练。均不得冒充已经完成；SMTP 目标验证不阻塞后续研发。
