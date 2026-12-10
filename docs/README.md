@@ -35,6 +35,7 @@
 ## 迁移计划
 
 - [Java 到 Go 迁移方案](migration/java-to-go.md)：分阶段迁移、数据保护、前后端联调和切换。
+- [阶段 D 实施设计](design/phase-d-management.md)：用户管理与系统设置切片、事务边界和独立验证。
 - [开发进度清单](development/progress.md)：阶段任务、交付证据与未完成事项。
 
 ## 可复用模板

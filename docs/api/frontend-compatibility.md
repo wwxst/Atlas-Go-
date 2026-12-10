@@ -493,7 +493,12 @@ Go 的 PUT 请求中 `security` 仅接受 `SSL` 或 `STARTTLS`，禁止旧 Java 
 | PUT | `/api/sys-user/sms-templates/{id}` | 修改模板 |
 | DELETE | `/api/sys-user/sms-templates/{id}` | 删除本地模板登记 |
 
-模板字段为 `id`、`provider`、`name`、`templateCode`、`kind`、`content`、`variables`、`reviewStatus`、`enabled`、`updatedAt`。模板 ID 由 PostgreSQL 生成；同一服务商的 `templateCode` 唯一。类型分别为 `provider=aliyun|tencent`、`kind=verification|notification|marketing`、`reviewStatus=pending|approved|rejected`。
+模板字段为 `id`、`provider`、`name`、`templateCode`、`kind`、`content`、`variables`、`reviewStatus`、`enabled`、`updatedAt`。模板 ID 由 PostgreSQL 生成并沿用数字 JSON；同一服务商的 `templateCode` 唯一，跨服务商可相同。类型分别为 `provider=aliyun|tencent`、`kind=verification|notification|marketing`、`reviewStatus=pending|approved|rejected`。
+
+- 分页默认 `page=1,pageSize=20`，页码至多 1000000、每页至多100；keyword最多100个 UTF-16 单元，忽略首尾空白，对名称/编号作大小写不敏感 LIKE，保留 `%`/`_` 通配符语义。排序为 `updated_at DESC,id DESC`。
+- 名称/编号/内容必填且分别最多80/100/1000个 UTF-16 单元，保存时 trim；variables 必须是非 null 数组，最多20个不重复的 ASCII 标识符（字母或下划线起始，后续字母/数字/下划线，最多50位），空数组合法；enabled 必须是非 null 布尔值。
+- 新增/完整替换返回保存后的模板，`updatedAt` 沿用 UTC 的无时区后缀 LocalDateTime 字符串；删除成功返回 `data:null`。编号重复或目标不存在返回 `40000`；数据库故障和损坏的变量 JSON 不伪装为空列表。
+
 
 ### 验证码发送实现
 
