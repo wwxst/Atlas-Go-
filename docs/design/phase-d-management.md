@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | D-01 | 登录渠道查询/修改 | `settings` 模块；四开关、参数/权限、并发关闭互斥、缺失配置和事务回滚 |
 | D-02 | 系统用户管理 | 系统用户分页、创建、编辑、状态、密码、删除；ID 1 保护、authVersion 与在线状态 |
-| D-03 | 管理端普通用户 | 分页、资料替换、状态；字符串 ID、联系方式唯一性、不改密码版本与其他字段 |
+| D-03 | 管理端普通用户 | 先交付分页和资料替换；字符串 ID、联系方式唯一性；启停的版本失效语义待确认 |
 | D-04 | 服务商设置 | 短信选择及阿里云/腾讯云/SMTP 配置；密钥加密、留空保留、不回传、TLS-only |
 | D-05 | 短信模板登记 | 分页筛选、增改删、唯一键与字段校验；不提交云端审核 |
 | D-06 | 阶段验收 | 真实 PostgreSQL/Redis、完整 CI、独立审查、前端契约；头像实际文件生命周期随 E 实现，不能用桩冒充 |
@@ -43,3 +43,15 @@
 - HTTP 边界校验 provider/kind/reviewStatus 白名单、名称80/编号100/内容1000长度，variables为非null数组、最多20项、每项为最多50位ASCII标识符且不能重复；enabled非null必填。普通文本trim；空数组合法，不把null降级为[]。
 - 独立 `TemplateService` 显式管理写事务，`templateRepository` 负责既有 GORM 持久化；写后事务内重读，确保返回真实 identity、触发器更新时间和持久化内容。时间按 UTC 解释，响应沿用 Java LocalDateTime 无时区后缀。不修改已发布迁移，不用 AutoMigrate。
 - 测试覆盖分页/筛选/稳定排序、输入及身份隔离、唯一冲突/并发、零值false、完整替换、损坏variables JSON如实失败、数据库故障与回滚、删除后现有通知外键自动置空且不丢通知数据。沿用 settings 独占测试库生命周期，不向目标环境写数据。
+
+## D-03 分页与资料编辑
+
+- 依据 PRD §5.3.1–5.3.2、API 基线、旧 Java `UserAccountQueryDTO`、`UpdateUserAccountDTO`、`UserAccountServiceImpl`、`UserAccountMapper.xml` 和前端 `features/users/api.ts`。实现 `GET /api/sys-user/users` 和 `PUT /api/sys-user/users/{id}`，在 app 的系统用户鉴权组挂载，复用 auth 的联系方式规范化、有界 JSON、在线键和安全错误处理；管理用例为独立的小 Service，不更改登录或会话逻辑。
+- 列表默认 1/10、每页至多 100、页码为旧端正 int32；按状态筛选、按 ID 与创建时间同向排序，关键词匹配四列，保留旧 LIKE 通配符；只读取安全字段。在线状态按页一次 Redis MGET，停用者离线，依赖错误不伪装为离线。
+- 编辑允许停用账号，只完整替换昵称/手机号/邮箱；沿用 `40000` 不存在和 `40017` 唯一冲突。显式事务内更新安全字段、重读数据库实际时间和在线标志；在线查询失败时回滚，保持旧 Java 事务语义。JSON ID 为十进制字符串，不查出密码或密码版本到响应路径。
+- 隔离 PostgreSQL/Redis 测试覆盖权限、无缓存在线/到期、停用离线、排序与分页、精确大整数 ID、规范化、部分字段不变和唯一冲突回滚。无 schema 变更或目标库写入。
+
+### D-03 启停语义待确认
+
+- 固定旧 Java 提交 `f7d5947` 的 `backend/src/main/resources/mapper/user/UserAccountMapper.xml` 中 `updateStatus` 每次写状态时递增 `password_version`（包括重复写入相同状态）；Go API 基线 §启用或停用普通用户明确不改版本、不主动删除 Redis Session。此事不只是响应差异：Go 认证同时检查状态和版本；按文档只写状态时，启用后仍未过期、未注销的旧 Session/Token 可以再次有效；保留 Java 行为则这些凭证不会恢复。
+- 待确认以旧 Java 的撤销行为还是已确认文档的仅状态行为为准。建议保留 Java 撤销行为以免切换时旧凭证恢复；在确认前不挂载启停路由、不改文档对外契约或认证边界。分页、编辑及其他独立任务不受此项阻塞。

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +202,23 @@ func TestUserAuthIntegration(t *testing.T) {
 	data = call(http.MethodGet, "/api/user/me", pair.AccessToken, nil, 200, 200)
 	if err := json.Unmarshal(data, &me); err != nil || me.Email != newTarget {
 		t.Fatal("新邮箱被占用时不应变更原邮箱")
+	}
+	// 管理更新已写入后，如果用于响应的在线查询失败，不能提交修改再返回失败。
+	closedCache := redis.NewClient(&redis.Options{Addr: addr, DB: 12})
+	if err := closedCache.Close(); err != nil {
+		t.Fatal("准备 Redis 故障客户端失败")
+	}
+	management := userManagementService{accounts: s.accounts, sessions: sessionStore{cache: closedCache}}
+	id, err := strconv.ParseInt(me.ID, 10, 64)
+	if err != nil {
+		t.Fatal("测试账号 ID 无法解析")
+	}
+	candidate := "failed-edit@example.invalid"
+	if _, err := management.edit(ctx, id, managedUserEdit{nickname: "不应写入", email: &candidate}); !errors.Is(err, redis.ErrClosed) {
+		t.Fatal("在线状态故障未明确向上返回")
+	}
+	row, err := s.accounts.managedUserByID(ctx, id)
+	if err != nil || row.Email == nil || *row.Email != newTarget || row.Nickname == nil || *row.Nickname != "测试账号" {
+		t.Fatal("在线依赖故障时，管理更新没有完整回滚")
 	}
 }

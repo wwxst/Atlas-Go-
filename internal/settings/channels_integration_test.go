@@ -82,6 +82,7 @@ func TestChannelsIntegration(t *testing.T) {
 	Register(systemGroup, service, logger)
 	RegisterProviders(systemGroup, NewProviderService(db, cfg.CredentialKey), logger)
 	RegisterTemplates(systemGroup, NewTemplateService(db), logger)
+	authHandler.RegisterUserManagement(systemGroup)
 	call := func(method, path, token, body string, status, code int) json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewBufferString(body))
@@ -156,6 +157,7 @@ func TestChannelsIntegration(t *testing.T) {
 	}
 	testProviderSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
 	testTemplateSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
+	testManagedUsers(t, ctx, db, rdb, pair.AccessToken, userPair.AccessToken, call)
 	// 并发压力回归：两个请求各关闭一个总开关，恰好一个成功；真实锁等待另有观测用例。
 	for range 8 {
 		if err := service.updateChannel(ctx, "phone", true, true); err != nil {
@@ -195,6 +197,7 @@ func TestChannelsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(http.MethodGet, path, pair.AccessToken, "", 500, 50000)
+	call(http.MethodGet, "/api/sys-user/users", pair.AccessToken, "", 500, 50000)
 	for _, providerPath := range []string{"/login-settings", "/login-providers/sms/aliyun", "/login-providers/sms/tencent", "/login-providers/email"} {
 		call(http.MethodGet, "/api/sys-user"+providerPath, pair.AccessToken, "", 500, 50000)
 	}

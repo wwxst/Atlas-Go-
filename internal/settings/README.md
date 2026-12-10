@@ -11,7 +11,7 @@
 | `GET/PUT /api/sys-user/login-providers/email` | SMTP 邮件配置 |
 | `GET/POST /api/sys-user/sms-templates`、`PUT/DELETE .../{id}` | 本地短信模板分页、登记、完整编辑和删除（D-05） |
 
-D-01/D-04 已通过各自代码门禁；D-05 增量仍须最终提交的真实集成、CI 与独立审查，见[开发进度](../../docs/development/progress.md)。不实现消息通知 API 或短信营销投递。
+D-01/D-04/D-05 已通过各自代码门禁，尚未合并，见[开发进度](../../docs/development/progress.md)。不实现消息通知 API 或短信营销投递。
 
 ## 职责与依赖
 

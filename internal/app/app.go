@@ -62,6 +62,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 	authHandler := auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
 	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
+	authHandler.RegisterUserManagement(systemGroup)
 	settings.Register(systemGroup, settings.NewService(db), logger)
 	settings.RegisterProviders(systemGroup, settings.NewProviderService(db, cfg.Auth.CredentialKey), logger)
 	settings.RegisterTemplates(systemGroup, settings.NewTemplateService(db), logger)

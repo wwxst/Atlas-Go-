@@ -69,6 +69,28 @@ func (s sessionStore) touch(ctx context.Context, kind AccountType, id int64) err
 	return s.cache.Set(ctx, presenceKey(kind, id), "1", 3*time.Minute).Err()
 }
 
+// onlineIDs 批量读取展示状态；只认由活动写入的标记，不把会话有效当成在线。
+func (s sessionStore) onlineIDs(ctx context.Context, kind AccountType, ids []int64) (map[int64]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = presenceKey(kind, id)
+	}
+	values, err := s.cache.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, dep("读取账号在线状态失败", err)
+	}
+	online := make(map[int64]bool, len(ids))
+	for i, value := range values {
+		if value == "1" {
+			online[ids[i]] = true
+		}
+	}
+	return online, nil
+}
+
 // 登录窗口从首次请求开始计时；计数和 TTL 原子提交，避免并发留下永久封禁。
 var loginWindow = redis.NewScript(`
 local function increment(key)
