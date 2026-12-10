@@ -35,4 +35,5 @@
 - 已在仓库外的临时目录准备 PostgreSQL 17.12，主要可执行文件的 EnterpriseDB Authenticode 签名有效；未启动数据库。工具拦截下载后执行官方 Goose v3.30.2 的命令，未运行迁移或联合测试。
 - 原 Auto mode 提交阻塞已解除。[PR #4](https://github.com/wwxst/Atlas-Go-/pull/4) 的 `15eb51b` 在 [CI 48451911193](https://github.com/wwxst/Atlas-Go-/actions/runs/48451911193) 实际通过 PostgreSQL 17/Goose 迁移和接管、`-race`、真实 PostgreSQL 和 Redis 联合测试（系统用户、普通用户和验证码）、构建和容器冒烟；`golangci-lint` 的 4 项诊断使整次 CI 失败，不能作为合并证据。
 - 对 `15eb51b` 的独立审查发现旧 Base64 密钥填充、Redis 非幂等命令自动重试、认证请求体读取期限和旧 SMTP `NONE` 兼容问题。已修复前三项和 4 项 lint 诊断；新增回归和真实 Redis、本地全量非 race 测试、vet、构建通过，改动需在新提交重新跑 CI 和独立复审。已静态核对管理端登录、刷新、`/me` 和退出；真实外部短信/SMTP、浏览器联调未验收。
-- 旧 `NONE` 明文 SMTP 未实现；保留 `SSL` 和 `STARTTLS`，未修改既有 API 兼容基线。仍需确认该差异；旧环境依赖 `NONE` 时，切换前必须先迁移到经过验证的 TLS 中继。
+- `a1549b8` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941) 全部通过；[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941/job/148834456921) 确认两类账号、验证码及 PostgreSQL/Redis 集成用例实际执行。独立复审关闭 Base64、Redis 重试及请求体期限三项问题，无新代码缺陷；当时的 SMTP 决策现已正式确认。
+- 2026-12-10 正式确认 Go 仅支持 `SSL`/`STARTTLS`、禁止 `NONE`；已同步 PRD、API 契约和切换清单。目标 TLS 中继真实邮件投递与旧 `NONE` 配置迁移保留为正式切换验收条件，不阻塞代码合并或后续研发。补充配置拒绝及 STARTTLS 未声明/升级失败时禁止明文认证和投递的环回测试，新提交仍须通过 CI 和独立审查。本次跟进在 Go 1.26.12 下独立运行 SMTP 源文件及测试：SSL/STARTTLS 正常投递、证书拒绝、NONE 配置拒绝、STARTTLS 扩展缺失/升级失败的实际环回测试连续五次通过；针对性 vet 与差异检查通过，完整依赖集成由 CI 验证。

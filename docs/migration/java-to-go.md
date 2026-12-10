@@ -87,6 +87,7 @@
 - bcrypt cost 与旧哈希兼容性。
 - Redis Session Key、TTL 和序列化结构。
 - 普通用户 Snowflake ID 的生成节点/时钟配置及唯一性。
+- 目标环境的 SMTP 使用 `SSL` 或 `STARTTLS`，并完成实际邮件投递验证。旧 `NONE` 配置须先迁移至 TLS 中继；此项是正式切换条件，不阻塞代码合并。
 - 文件本地目录、OSS Bucket、对象路径和凭据。
 - 前端代理路径和生产部署的后端地址。
 - 管理员初始密码是否已安全设置。
