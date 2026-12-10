@@ -11,7 +11,7 @@
 | C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已合并 | JWT/Session、权限和真实 PostgreSQL/Redis 测试通过 |
 | C-02 | 普通用户与验证码（依赖 C-01） | 已合并 | 账号、验证码与隔离 TLS SMTP 测试通过；目标外部服务切换验收待办保留 |
 | C-03 | 阶段 C 代码验收（依赖 C-01/C-02） | 已合并 | 最终提交 CI 和独立审查通过；目标环境及浏览器联调留待切换验收 |
-| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01 最终 CI/独立审查通过、合并受工具审批阻塞；D-04 服务商配置本地实现中 |
+| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01/D-04 代码门禁通过、尚未合并；D-05 模板登记开发中，用户管理待实现 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
 
@@ -53,4 +53,7 @@
 - `feat/phase-d-provider-settings` 从 D-01 的 `0681a1b` 切出，保留 D-01 最终提交不变，继续独立 D-04 切片。已核对旧 Java 服务商 Controller/Service/DTO/VO 与前端调用，实现登录方式/短信服务商选择、阿里云/腾讯云/SMTP 配置 GET/PUT；显式多行事务、密钥加密/留空保留、不回传、SMTP TLS-only。未修改历史迁移，未访问外部消息提供商。
 - 新增表单边界单元测试和接入 settings 独占生命周期的真实集成场景（含故障触发器回滚、跨入口锁等待观测）。本机全量非 race test、vet/build 及文档链接检查通过；本机缺 PostgreSQL/Redis，集成实际 SKIP，race/lint/Docker 未执行。D-01 的旧 CI 不能作为本次 D-04 证据。
 - D-04 `da0de0f1950d7c64699d182949b2b34071038684` 的独立只读审查覆盖全部 11 个文件及必要依赖，无确认发现或阻断项。用户继续后新分支已正常推送并创建[草稿 PR #6](https://github.com/wwxst/Atlas-Go-/pull/6)；因 D-01 尚未合并，PR 相对 main 同时包含 D-01 与 D-04，不替代或绕过 PR #5 的审批。
-- D-04 首轮 [CI 48468854842](https://github.com/wwxst/Atlas-Go-/actions/runs/48468854842) 整体失败：[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48468854842/job/148887674561) 确认两类账号、验证码、连接及包含新服务商场景的 `TestChannelsIntegration` 实际 PASS，无集成 SKIP；race、迁移/接管、Go/Docker 构建和容器冒烟成功。最终 lint 报 1 项无效赋值及 2 项德摩根化简，不能合并。已移除无用循环标记并作等价布尔改写，本机全量非 race test/vet/build 和差异检查通过；新最终提交仍需完整 CI 及增量独立复审。
+- D-04 首轮 [CI 48468854842](https://github.com/wwxst/Atlas-Go-/actions/runs/48468854842) 整体失败：[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48468854842/job/148887674561) 确认两类账号、验证码、连接及包含新服务商场景的 `TestChannelsIntegration` 实际 PASS，无集成 SKIP；race、迁移/接管、Go/Docker 构建和容器冒烟成功。最终 lint 报 1 项无效赋值及 2 项德摩根化简，不能合并。已移除无用循环标记并作等价布尔改写，本机全量非 race test/vet/build 和差异检查通过。
+- D-04 最终 `e766d4b622bd1c7109afd72589d58929f44c438a` 的[完整 CI 48484511337](https://github.com/wwxst/Atlas-Go-/actions/runs/48484511337) 全部成功；[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48484511337/job/148939949798) 已核验所有六个 PostgreSQL/Redis 依赖集成实际 PASS，无 SKIP，新增服务商场景随 settings 生命周期执行。增量独立复审确认三文件修改无缺陷或测试语义退化，结合此前完整增量审查无阻断项。PR #6 描述已按最终证据更新且已转 Ready，未合并，也未重试此前被拒绝的 PR #5 合并操作。
+- D-05 分支 `feat/phase-d-sms-templates` 从 `e766d4b` 切出；已核对旧 Java 模板 Controller/Service/DTO/VO/SQL 与前端 messages API，完成本地模板分页/登记/完整编辑/删除实现，包含数字 ID、数据库时间、唯一冲突、原子写后重读，不涉及消息通知 API 或云端审核/发送。未修改迁移。
+- D-05 新增输入边界单元测试，真实集成场景接入原 settings 独占生命周期，覆盖筛选/排序/零值/并发唯一性、SQL 与写后读取故障回滚、损坏 JSON 拒绝及历史通知外键/数据保留。本机非 race 全仓 test、vet/build、格式、差异和文档链接检查通过；集成缺依赖 SKIP，新的真实集成/CI/独立审查仍待最终提交验收，不能借用 D-04 结果。

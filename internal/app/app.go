@@ -64,6 +64,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
 	settings.Register(systemGroup, settings.NewService(db), logger)
 	settings.RegisterProviders(systemGroup, settings.NewProviderService(db, cfg.Auth.CredentialKey), logger)
+	settings.RegisterTemplates(systemGroup, settings.NewTemplateService(db), logger)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,

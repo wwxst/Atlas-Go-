@@ -81,6 +81,7 @@ func TestChannelsIntegration(t *testing.T) {
 	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
 	Register(systemGroup, service, logger)
 	RegisterProviders(systemGroup, NewProviderService(db, cfg.CredentialKey), logger)
+	RegisterTemplates(systemGroup, NewTemplateService(db), logger)
 	call := func(method, path, token, body string, status, code int) json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewBufferString(body))
@@ -154,6 +155,7 @@ func TestChannelsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	testProviderSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
+	testTemplateSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
 	// 并发压力回归：两个请求各关闭一个总开关，恰好一个成功；真实锁等待另有观测用例。
 	for range 8 {
 		if err := service.updateChannel(ctx, "phone", true, true); err != nil {

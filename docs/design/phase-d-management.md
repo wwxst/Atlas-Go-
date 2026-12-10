@@ -34,3 +34,12 @@
 - SMTP PUT 仅允许已确认的 SSL/STARTTLS；旧 NONE 记录可 GET 展示但 `configured:false`，须修改后才能使用，不做静默迁移。端口 1–65535、主机字符、邮箱、长度及用户名/发件人名称控制字符在 HTTP 边界校验。
 - 验证正常保存、首次密钥必填、留空保留、随机密文及兼容解密、部署密钥缺失/非法失败、缺行/晚期更新失败全回滚、GET 无密钥、非法配置、权限与 Redis 故障，以及登录设置和单渠道接口交叉并发。测试仅使用可丢弃迁移库、合成凭据和真实 Redis，不访问外部提供商。
 - 新用例接入现有 settings 独占库的同一测试生命周期，避免包内多个测试互相修改配置；本机缺依赖时明确 SKIP，真实数据库/Redis/race 门禁仍须最终提交 CI。
+
+## D-05 设计及测试
+
+- 已核对旧 Java `message/SmsTemplateController/Service`、Input/QueryDTO、VO、Mapper SQL 及前端 `features/messages/api.ts`。仅移植本地短信模板登记 CRUD，不实现业务消息通知接口，不发送短信、不向云端提交审核。
+- 既有 `GET/POST /api/sys-user/sms-templates`、`PUT/DELETE .../{id}` 由系统用户鉴权保护。模板 ID 为数据库 identity 数字；新增/修改返回完整模板，删除返回 `data:null`，不存在和同服务商编号冲突为 `40000`。跨服务商相同编号允许，由现有唯一约束兜底并发。
+- GET 默认 page=1/pageSize=20，page 至多 1000000、pageSize 至多100；显式空值/非法数字/枚举为400。keyword最多100 UTF-16单元，trim后对 name/template_code 做大小写不敏感 LIKE；保留旧 SQL 的通配符语义与 updated_at DESC,id DESC 顺序。空列表必须是 `records:[]`。
+- HTTP 边界校验 provider/kind/reviewStatus 白名单、名称80/编号100/内容1000长度，variables为非null数组、最多20项、每项为最多50位ASCII标识符且不能重复；enabled非null必填。普通文本trim；空数组合法，不把null降级为[]。
+- 独立 `TemplateService` 显式管理写事务，`templateRepository` 负责既有 GORM 持久化；写后事务内重读，确保返回真实 identity、触发器更新时间和持久化内容。时间按 UTC 解释，响应沿用 Java LocalDateTime 无时区后缀。不修改已发布迁移，不用 AutoMigrate。
+- 测试覆盖分页/筛选/稳定排序、输入及身份隔离、唯一冲突/并发、零值false、完整替换、损坏variables JSON如实失败、数据库故障与回滚、删除后现有通知外键自动置空且不丢通知数据。沿用 settings 独占测试库生命周期，不向目标环境写数据。
