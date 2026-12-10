@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -93,11 +94,15 @@ func (s systemManagementService) saveProfile(ctx context.Context, id int64, prof
 		} else {
 			var updated bool
 			updated, err = r.updateManagedSystem(ctx, id, map[string]any{"username": profile.Username, "nickname": profile.Nickname}, false)
+			// 编辑不写主键；当前表唯一可冲突的编辑字段是用户名。
+			if uniqueConflict(err) {
+				return apperr.Wrap(err, http.StatusBadRequest, 40000, "用户名已存在")
+			}
 			if err == nil && !updated {
 				return managedSystemNotFound
 			}
 		}
-		if uniqueConflict(err) {
+		if errors.Is(err, errManagedUsernameConflict) {
 			return apperr.Wrap(err, http.StatusBadRequest, 40000, "用户名已存在")
 		}
 		if err != nil {

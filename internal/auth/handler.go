@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -62,12 +63,25 @@ const authBodyReadTimeout = 5 * time.Second
 // decodeJSON 限制认证请求体大小及读取时间，并拒绝尾随内容而不回显输入值。
 // 只在读到 EOF 后清除期限；失败时服务器丢弃剩余请求体也不能无限等待。
 func decodeJSON(c *gin.Context, dst any) bool {
+	return decodeAuthJSON(c, dst, false)
+}
+
+// decodeAuthJSON 可在受控大小内先校验原始 UTF-8，避免管理端保存经 JSON 解码替换的字符。
+func decodeAuthJSON(c *gin.Context, dst any, strictUTF8 bool) bool {
 	controller := http.NewResponseController(c.Writer)
 	deadlineErr := controller.SetReadDeadline(time.Now().Add(authBodyReadTimeout))
 	if deadlineErr != nil && !errors.Is(deadlineErr, http.ErrNotSupported) {
 		return false
 	}
-	d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
+	var body io.Reader = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	if strictUTF8 {
+		raw, err := io.ReadAll(body)
+		if err != nil || !utf8.Valid(raw) {
+			return false
+		}
+		body = bytes.NewReader(raw)
+	}
+	d := json.NewDecoder(body)
 	if err := d.Decode(dst); err != nil {
 		return false
 	}

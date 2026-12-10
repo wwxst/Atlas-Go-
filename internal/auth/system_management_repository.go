@@ -2,9 +2,11 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // managedSystem 只映射列表和资料回显所需的列，不读取密码或认证版本。
@@ -59,10 +61,17 @@ func (r repository) managedSystemByID(ctx context.Context, id int64) (managedSys
 	return row, dep("读取已保存的系统用户资料失败", err)
 }
 
+var errManagedUsernameConflict = errors.New("系统用户名唯一索引冲突")
+
 func (r repository) insertManagedSystem(ctx context.Context, row systemAccount) (int64, error) {
-	// 由现有 identity 分配主键，版本及时间使用数据库默认值；显式写入状态 0 或 1。
-	err := r.db.WithContext(ctx).Table("sys_user").Select("username", "nickname", "password", "status").Create(&row).Error
-	return row.ID, err
+	// 仅忽略用户名索引冲突；若恢复后的 identity 撞到主键，必须如实报告数据库故障。
+	// 版本、主键及时间使用数据库默认值，状态 0 或 1 显式写入。
+	result := r.db.WithContext(ctx).Table("sys_user").Select("username", "nickname", "password", "status").
+		Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "(LOWER(username))", Raw: true}}, DoNothing: true}).Create(&row)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return 0, errManagedUsernameConflict
+	}
+	return row.ID, result.Error
 }
 
 // updateManagedSystem 接收用例构造的列。需要撤销凭据时在同一条 UPDATE 中递增版本，

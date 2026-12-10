@@ -34,17 +34,23 @@ func (h systemManagementHandler) page(c *gin.Context) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}
+	query.keyword = trimSystemUserText(query.keyword)
 	result, err := h.service.page(c.Request.Context(), query)
 	h.respond(c, result, err)
 }
 
-// managedSystemForm 校验旧 Java DTO 的原始 UTF-16 长度，再清除资料首尾空白。
+// trimSystemUserText 只去掉 Java String.trim() 定义的 U+0000–U+0020，保留历史用户名的非 ASCII 空格。
+func trimSystemUserText(value string) string {
+	return strings.TrimFunc(value, func(r rune) bool { return r <= ' ' })
+}
+
+// managedSystemForm 校验旧 Java DTO 的原始 UTF-16 长度，再按旧端规则清除资料首尾空白。
 func managedSystemForm(username, nickname string) (systemAccount, bool) {
 	if len(utf16.Encode([]rune(username))) > 20 || len(utf16.Encode([]rune(nickname))) > 30 || strings.ContainsRune(username, 0) || strings.ContainsRune(nickname, 0) {
 		return systemAccount{}, false
 	}
-	profile := systemAccount{Username: strings.TrimSpace(username), Nickname: strings.TrimSpace(nickname)}
-	return profile, profile.Username != "" && profile.Nickname != ""
+	profile := systemAccount{Username: trimSystemUserText(username), Nickname: trimSystemUserText(nickname)}
+	return profile, strings.TrimSpace(profile.Username) != "" && strings.TrimSpace(profile.Nickname) != ""
 }
 
 // validManagedSystemPassword 不修改密码首尾空白；同时执行 Java 表单长度和 bcrypt 字节上限。
@@ -67,7 +73,7 @@ func (h systemManagementHandler) create(c *gin.Context) {
 		Password string `json:"password"`
 		Status   *int   `json:"status"`
 	}
-	if !decodeJSON(c, &request) || !validManagedSystemPassword(request.Password) || !validManagedSystemStatus(request.Status) {
+	if !decodeAuthJSON(c, &request, true) || !validManagedSystemPassword(request.Password) || !validManagedSystemStatus(request.Status) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}
@@ -87,7 +93,7 @@ func (h systemManagementHandler) edit(c *gin.Context) {
 		Username string `json:"username"`
 		Nickname string `json:"nickname"`
 	}
-	if err != nil || id < 1 || !decodeJSON(c, &request) {
+	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}
@@ -105,7 +111,7 @@ func (h systemManagementHandler) changeStatus(c *gin.Context) {
 	var request struct {
 		Status *int `json:"status"`
 	}
-	if err != nil || id < 1 || !decodeJSON(c, &request) || !validManagedSystemStatus(request.Status) {
+	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) || !validManagedSystemStatus(request.Status) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}
@@ -117,7 +123,7 @@ func (h systemManagementHandler) resetPassword(c *gin.Context) {
 	var request struct {
 		Password string `json:"password"`
 	}
-	if err != nil || id < 1 || !decodeJSON(c, &request) || !validManagedSystemPassword(request.Password) {
+	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) || !validManagedSystemPassword(request.Password) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}

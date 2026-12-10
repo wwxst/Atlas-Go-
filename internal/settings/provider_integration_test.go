@@ -223,6 +223,27 @@ func testProviderLockOrder(t *testing.T, ctx context.Context, db *gorm.DB, servi
 		_, err := service.updateLoginSettings(ctx, LoginSettings{true, false, "tencent"})
 		results <- err
 	})
+	waitForPostgresWaiters(t, ctx, db, pid)
+	if err := blocker.Commit().Error; err != nil {
+		t.Fatal("释放测试行锁失败")
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		var appErr *apperr.Error
+		if err != nil && (!errors.As(err, &appErr) || appErr.Code != 40018) {
+			t.Fatal("交叉入口并发更新发生错误或死锁")
+		}
+	}
+	state, err := channels.Channels(ctx)
+	if err != nil || !state.PhoneEnabled && !state.EmailEnabled {
+		t.Fatal("交叉入口修改后两个渠道被同时关闭")
+	}
+}
+
+// waitForPostgresWaiters 只有观察到两个真实事务被同一持锁者阻塞后才返回。
+func waitForPostgresWaiters(t *testing.T, ctx context.Context, db *gorm.DB, pid int) {
+	t.Helper()
 	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
 	ticker := time.NewTicker(10 * time.Millisecond)
@@ -239,29 +260,14 @@ func testProviderLockOrder(t *testing.T, ctx context.Context, db *gorm.DB, servi
 			t.Fatal("观察数据库锁等待失败")
 		}
 		if count >= 2 {
-			break
+			return
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatal("等待两个真实配置事务重叠超时")
+			t.Fatal("等待两个真实事务重叠超时")
 		case <-deadline.C:
-			t.Fatal("两个配置入口没有同时等待总开关行锁")
+			t.Fatal("两个入口没有同时等待测试行锁")
 		case <-ticker.C:
 		}
-	}
-	if err := blocker.Commit().Error; err != nil {
-		t.Fatal("释放测试行锁失败")
-	}
-	wg.Wait()
-	close(results)
-	for err := range results {
-		var appErr *apperr.Error
-		if err != nil && (!errors.As(err, &appErr) || appErr.Code != 40018) {
-			t.Fatal("交叉入口并发更新发生错误或死锁")
-		}
-	}
-	state, err := channels.Channels(ctx)
-	if err != nil || !state.PhoneEnabled && !state.EmailEnabled {
-		t.Fatal("交叉入口修改后两个渠道被同时关闭")
 	}
 }

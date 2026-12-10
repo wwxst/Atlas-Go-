@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 const managedSystemsPath = "/api/sys-user/sys-users"
 const managedSystemsAuthPath = "/api/sys-user/auth"
+const renamedSystemUsername = "Renamed " // 末尾是必须保留的 U+00A0。
 
 type systemManagementRecord struct {
 	ID                                       int64
@@ -44,7 +46,7 @@ func decodeSystemManagementRecord(t *testing.T, raw json.RawMessage) systemManag
 }
 
 // testManagedSystems 用实际 HTTP 会话、迁移后的 identity 和 Redis 活动键验证管理边界。
-func testManagedSystems(t *testing.T, ctx context.Context, db *gorm.DB, cache *redis.Client, adminToken, userToken string, call settingsTestCall) {
+func testManagedSystems(t *testing.T, ctx context.Context, db *gorm.DB, cache *redis.Client, router http.Handler, adminToken, userToken string, call settingsTestCall) {
 	t.Helper()
 	const path = managedSystemsPath
 	const initialPassword = " isolated-system-pass "
@@ -147,9 +149,16 @@ func testManagedSystems(t *testing.T, ctx context.Context, db *gorm.DB, cache *r
 		t.Fatal("清理合成活动标记失败")
 	}
 	call("GET", managedSystemsAuthPath+"/me", pair.AccessToken, "", 200, 200)
-	changed := decodeSystemManagementRecord(t, call("PUT", activePath, adminToken, `{"username":" Renamed ","nickname":" Edited ","status":0,"password":"must-not-change","authVersion":99,"avatarFileId":999}`, 200, 200))
-	if changed.ID != active.ID || changed.Username != "Renamed" || changed.Nickname != "Edited" || changed.Status != 1 || !changed.Online || changed.Avatar == nil || *changed.Avatar != "/files/123" || changed.CreatedAt != "2000-01-01T00:00:00.123456" {
-		t.Fatal("编辑修改了不允许变更的字段或未回显实际资料")
+	changed := decodeSystemManagementRecord(t, call("PUT", activePath, adminToken, `{"username":" Renamed  ","nickname":" Edited ","status":0,"password":"must-not-change","authVersion":99,"avatarFileId":999}`, 200, 200))
+	if changed.ID != active.ID || changed.Username != renamedSystemUsername || changed.Nickname != "Edited" || changed.Status != 1 || !changed.Online || changed.Avatar == nil || *changed.Avatar != "/files/123" || changed.CreatedAt != "2000-01-01T00:00:00.123456" {
+		t.Fatal("编辑修改了不允许变更的字段、旧用户名中的非 ASCII 空格，或未回显实际资料")
+	}
+	rows = page("?keyword=%20Renamed%C2%A0%20", 1, 1, 10)
+	if len(rows) != 1 || rows[0].ID != active.ID {
+		t.Fatal("系统用户列表未按旧端规则保留关键词中的不换行空格")
+	}
+	if rows := page("?keyword=Dormant%C2%A0", 0, 1, 10); len(rows) != 0 {
+		t.Fatal("关键词中的不换行空格不能被折叠为无空格匹配")
 	}
 	var saved struct {
 		Password    string
@@ -163,8 +172,18 @@ func testManagedSystems(t *testing.T, ctx context.Context, db *gorm.DB, cache *r
 	if changed.Status != 0 || changed.Online || changed.Nickname != "Edited Disabled" {
 		t.Fatal("应允许编辑停用账号且保持离线")
 	}
-	testManagedSystemRevocation(t, ctx, db, adminToken, pair, active.ID, activePath, initialPassword, call)
+	testManagedSystemRevocation(t, ctx, db, router, adminToken, pair, active.ID, activePath, initialPassword, call)
+	// 模拟导入显式 ID 后序列落后，不改序列本身；未重复的用户名遇到主键碰撞应报依赖错误。
+	if err := db.WithContext(ctx).Exec(`INSERT INTO sys_user (id, username, nickname, password, status)
+SELECT (SELECT last_value + 1 FROM sys_user_id_seq), 'imported-fixture', 'Imported fixture', password, 0 FROM sys_user WHERE id = ?`, active.ID).Error; err != nil {
+		t.Fatal("准备主键冲突测试资料失败")
+	}
+	call("POST", path, adminToken, `{"username":"unused","nickname":"New profile","password":"isolated-unused","status":1}`, 500, 50000)
+	if rows := page("?keyword=unused", 0, 1, 10); len(rows) != 0 {
+		t.Fatal("主键冲突后不应保存账号")
+	}
 	t.Log("系统用户管理：真实 PostgreSQL/Redis 分页、表单、事务回滚与 Access/Refresh 失效验证完成")
+	t.Log("系统用户管理：确认真实行锁下的并发撤销及主键冲突分类通过")
 }
 
 func managedSystemsLogin(t *testing.T, call settingsTestCall, username, password string) auth.TokenPair {
@@ -181,7 +200,7 @@ func managedSystemsLogin(t *testing.T, call settingsTestCall, username, password
 }
 
 // 状态写入和重置密码在真实认证链上撤销 Access 与 Refresh，而不仅检查数据库字段。
-func testManagedSystemRevocation(t *testing.T, ctx context.Context, db *gorm.DB, adminToken string, pair auth.TokenPair, id int64, target, password string, call settingsTestCall) {
+func testManagedSystemRevocation(t *testing.T, ctx context.Context, db *gorm.DB, router http.Handler, adminToken string, pair auth.TokenPair, id int64, target, password string, call settingsTestCall) {
 	t.Helper()
 	assertNull := func(data json.RawMessage) {
 		t.Helper()
@@ -208,19 +227,22 @@ func testManagedSystemRevocation(t *testing.T, ctx context.Context, db *gorm.DB,
 	assertCredentials(pair, true)
 	assertNull(call("PATCH", target+"/status", adminToken, `{"status":1}`, 200, 200))
 	assertCredentials(pair, false)
-	beforeDisable := managedSystemsLogin(t, call, "renamed", password)
+	beforeDisable := managedSystemsLogin(t, call, renamedSystemUsername, password)
 	assertNull(call("PATCH", target+"/status", adminToken, `{"status":0}`, 200, 200))
 	assertCredentials(beforeDisable, false)
-	call("POST", managedSystemsAuthPath+"/login", "", `{"username":"renamed","password":`+strconv.Quote(password)+`}`, 403, 40302)
+	loginWithOldPassword := `{"username":` + strconv.Quote(renamedSystemUsername) + `,"password":` + strconv.Quote(password) + `}`
+	call("POST", managedSystemsAuthPath+"/login", "", loginWithOldPassword, 403, 40302)
 	assertNull(call("PATCH", target+"/status", adminToken, `{"status":1}`, 200, 200))
 	assertCredentials(beforeDisable, false)
-	beforeReset := managedSystemsLogin(t, call, "renamed", password)
+	beforeReset := managedSystemsLogin(t, call, renamedSystemUsername, password)
+	call("PATCH", target+"/password", adminToken, `{"password":"`+"bad\xff-password"+`"}`, 400, 40000)
 	assertCredentials(beforeReset, true)
 	const newPassword = " isolated-system-reset "
 	assertNull(call("PATCH", target+"/password", adminToken, `{"password":"`+newPassword+`"}`, 200, 200))
 	assertCredentials(beforeReset, false)
-	call("POST", managedSystemsAuthPath+"/login", "", `{"username":"renamed","password":`+strconv.Quote(password)+`}`, 401, 40101)
-	assertCredentials(managedSystemsLogin(t, call, "renamed", newPassword), true)
+	call("POST", managedSystemsAuthPath+"/login", "", loginWithOldPassword, 401, 40101)
+	beforeConcurrent := managedSystemsLogin(t, call, renamedSystemUsername, newPassword)
+	assertCredentials(beforeConcurrent, true)
 	var state struct {
 		Status      int
 		AuthVersion int64
@@ -228,4 +250,6 @@ func testManagedSystemRevocation(t *testing.T, ctx context.Context, db *gorm.DB,
 	if err := db.WithContext(ctx).Table("sys_user").Select("status", "auth_version").Where("id = ?", id).Take(&state).Error; err != nil || state.Status != 1 || state.AuthVersion != 4 {
 		t.Fatal("三次状态写入和一次重置应各递增一次认证版本")
 	}
+	testConcurrentSystemRevocation(t, ctx, db, router, adminToken, id, target)
+	assertCredentials(beforeConcurrent, false)
 }

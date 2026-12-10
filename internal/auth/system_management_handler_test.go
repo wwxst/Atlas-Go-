@@ -34,6 +34,7 @@ func TestManagedSystemInputBoundary(t *testing.T) {
 		`{"username":"example","nickname":"Test","password":"synthetic-password","status":2}`,
 		`{"username":"example","nickname":"Test","password":"short","status":1}`,
 		`{"username":"example","nickname":"Test","password":"        ","status":1}`,
+		`{"username":"example","nickname":"Test","password":"` + "bad\xff-password" + `","status":1}`,
 		`{"username":"example","nickname":"Test","password":"synthetic-password","status":1} {}`,
 		`{"username":"` + strings.Repeat("x", 20) + ` ","nickname":"Test","password":"synthetic-password","status":1}`,
 	} {
@@ -50,7 +51,7 @@ func TestManagedSystemInputBoundary(t *testing.T) {
 		call("PATCH", "/"+id+"/status", `{"status":1}`)
 		call("PATCH", "/"+id+"/password", `{"password":"synthetic-password"}`)
 	}
-	for _, body := range []string{`{"password":null}`, `{"password":12345678}`, `{"password":"` + strings.Repeat("😀", 13) + `"}`} {
+	for _, body := range []string{`{"password":null}`, `{"password":12345678}`, `{"password":"` + strings.Repeat("😀", 13) + `"}`, `{"password":"` + "bad\xff-password" + `"}`} {
 		call("PATCH", "/2/password", body)
 	}
 }

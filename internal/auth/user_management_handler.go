@@ -26,7 +26,7 @@ func (h *Handler) RegisterUserManagement(group *gin.RouterGroup) {
 
 func parseManagedUserQuery(values url.Values) (managedUserQuery, bool) {
 	query, ok := parseAccountListQuery(values, 50)
-	return managedUserQuery{page: query.page, size: query.size, keyword: query.keyword, status: query.status, ascending: query.order == "asc"}, ok
+	return managedUserQuery{page: query.page, size: query.size, keyword: strings.TrimSpace(query.keyword), status: query.status, ascending: query.order == "asc"}, ok
 }
 
 func (h userManagementHandler) page(c *gin.Context) {

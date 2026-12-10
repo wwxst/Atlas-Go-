@@ -34,7 +34,7 @@ func parseAccountListQuery(values url.Values, keywordLimit int) (accountListQuer
 	if len(keyword) > 4*keywordLimit || !utf8.ValidString(keyword) || len(utf16.Encode([]rune(keyword))) > keywordLimit || strings.ContainsRune(keyword, 0) {
 		return accountListQuery{}, false
 	}
-	query.keyword = strings.TrimSpace(keyword)
+	query.keyword = keyword
 	// 旧端状态筛选为可空 Integer；空值等同省略，不影响分页参数的必填规则。
 	if raw := values.Get("status"); raw != "" {
 		n, err := strconv.Atoi(raw)
