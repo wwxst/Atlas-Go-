@@ -35,6 +35,7 @@ func TestManagedSystemInputBoundary(t *testing.T) {
 		`{"username":"example","nickname":"Test","password":"short","status":1}`,
 		`{"username":"example","nickname":"Test","password":"        ","status":1}`,
 		`{"username":"example","nickname":"Test","password":"` + "bad\xff-password" + `","status":1}`,
+		`{"username":"example","nickname":"Test","password":"synthetic-\uD800-pass","status":1}`,
 		`{"username":"example","nickname":"Test","password":"synthetic-password","status":1} {}`,
 		`{"username":"` + strings.Repeat("x", 20) + ` ","nickname":"Test","password":"synthetic-password","status":1}`,
 	} {
@@ -53,6 +54,25 @@ func TestManagedSystemInputBoundary(t *testing.T) {
 	}
 	for _, body := range []string{`{"password":null}`, `{"password":12345678}`, `{"password":"` + strings.Repeat("😀", 13) + `"}`, `{"password":"` + "bad\xff-password" + `"}`} {
 		call("PATCH", "/2/password", body)
+	}
+}
+
+// 合法替换字符、补充平面码点和字面反斜杠必须按原意接受，不能靠拒绝 U+FFFD 来验证。
+func TestManagedSystemJSONUnicode(t *testing.T) {
+	const high, low = `\uD83D`, `\uDE00`
+	for _, body := range []string{
+		`"plain"`, `"�"`, `"😀"`, `"` + high + low + `"`, `"\\uD800"`, `"\"😀"`,
+	} {
+		if !validAuthJSONUnicode([]byte(body)) {
+			t.Fatal("合法 Unicode 文本被拒绝")
+		}
+	}
+	for _, body := range []string{
+		"\"bad\xff\"", `"\uD800"`, `"\uDC00"`, `"\uD83D "`, `"\uD83D\\uDE00"`, `"\\\uD800"`, `"\uD83D\uD83D"`,
+	} {
+		if validAuthJSONUnicode([]byte(body)) {
+			t.Fatal("非法 Unicode 文本未在解码前拒绝")
+		}
 	}
 }
 

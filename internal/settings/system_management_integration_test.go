@@ -236,6 +236,7 @@ func testManagedSystemRevocation(t *testing.T, ctx context.Context, db *gorm.DB,
 	assertCredentials(beforeDisable, false)
 	beforeReset := managedSystemsLogin(t, call, renamedSystemUsername, password)
 	call("PATCH", target+"/password", adminToken, `{"password":"`+"bad\xff-password"+`"}`, 400, 40000)
+	call("PATCH", target+"/password", adminToken, `{"password":"synthetic-\uD800-pass"}`, 400, 40000)
 	assertCredentials(beforeReset, true)
 	const newPassword = " isolated-system-reset "
 	assertNull(call("PATCH", target+"/password", adminToken, `{"password":"`+newPassword+`"}`, 200, 200))
