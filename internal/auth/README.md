@@ -9,6 +9,14 @@
 - 通过 PostgreSQL 中现有配置实际调用阿里云、腾讯云或 SMTP。发送密钥由 `STORAGE_ENCRYPTION_KEY` 或优先的 `ATLAS_AUTH_CREDENTIAL_KEY` 解密；密钥缺失或发送失败返回 500，不提供模拟成功。SMTP 仅支持 `SSL`/`STARTTLS`，禁止 `NONE`，TLS 失败不得降级。该决策已正式确认；目标环境 TLS 中继真实投递及旧 `NONE` 配置迁移是正式切换前的验收条件，不阻塞代码合并。
 - 写入/校验失败不会生成有效会话或代替成功；活动状态独立于权限。密码哈希和 Token 不写日志，错误响应不会回显凭据。
 
+## 管理端系统用户（D-02）
+
+`Handler.RegisterSystemManagement` 在系统用户鉴权组挂载 `GET/POST /api/sys-user/sys-users`、`PUT /api/sys-user/sys-users/{id}`、`PATCH /api/sys-user/sys-users/{id}/status` 和 `PATCH /api/sys-user/sys-users/{id}/password`。列表、创建和编辑只返回安全资料、数字 ID、数据库时间和在线标志；已有头像引用映射为 `/files/{id}`。删除、头像上传和文件访问尚未实现。
+
+`systemManagementService` 负责写事务和 ID 1 停用保护。创建由 identity 分配 ID；用户名大小写不敏感唯一性由 PostgreSQL 保证。编辑只写用户名和昵称。创建和编辑回显前重读真实资料，在线读取失败回滚。密码使用 bcrypt；状态写入（含同状态提交）或重置密码原子递增 `auth_version`，旧 Access/Refresh 无法通过数据库校验，无需批量删除 Redis Session。
+
+`go test ./internal/auth -run TestManagedSystem` 验证表单和分页边界；`TestChannelsIntegration` 在迁移后的 settings 独占库及真实 Redis 验证鉴权、分页、写入、回滚和凭据失效。缺少依赖时跳过不算验收通过。
+
 ## 管理端普通用户（D-03）
 
 开发分支通过 `Handler.RegisterUserManagement` 在已要求系统用户身份的路由组挂载 `GET /api/sys-user/users`、`PUT /api/sys-user/users/{id}`，不挂载启停路由。参见[阶段 D 设计](../../docs/design/phase-d-management.md)中的启停兼容差异。

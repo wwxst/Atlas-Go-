@@ -259,6 +259,18 @@ GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真
 
 访问域名可为空（null或空字符串）；非空须为 HTTPS origin，可带末尾斜杠或443端口，保存时规范化，不允许路径、查询参数、片段或登录凭据。只用于图片重定向，不作为 OSS SDK 请求地址。默认空间或仍有文件引用的空间不能删除；删除只解除本系统绑定。
 
+### 启用或停用系统用户
+
+```http
+PATCH /api/sys-user/sys-users/{id}/status
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{"status": 0}
+```
+
+`status` 必填，`0` 停用，`1` 启用。非法状态、目标不存在或尝试停用 ID 1 返回 `40000`。成功返回 `code: 200, data: null`；即使状态未变，也递增 `auth_version`，使旧 Access Token 与 Refresh Token 失效。
+
 ### 重置系统用户密码
 
 ```http

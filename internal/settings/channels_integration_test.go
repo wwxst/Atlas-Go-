@@ -58,7 +58,8 @@ func TestChannelsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.WithContext(ctx).Table("sys_user").Create(map[string]any{"id": 1, "username": "channel-admin", "nickname": "测试管理员", "password": string(hash)}).Error; err != nil {
+	// 按正式空库流程分配 ID 1，测试后续创建时不手动修补 identity 序列。
+	if err := auth.BootstrapAdmin(ctx, db, "channel-admin", "测试管理员", password); err != nil {
 		t.Fatal("准备测试管理员失败")
 	}
 	if err := db.WithContext(ctx).Table("user_account").Create(map[string]any{"id": int64(9007199254740993), "user_no": "111111", "email": "channel@example.invalid", "password": string(hash)}).Error; err != nil {
@@ -83,6 +84,7 @@ func TestChannelsIntegration(t *testing.T) {
 	RegisterProviders(systemGroup, NewProviderService(db, cfg.CredentialKey), logger)
 	RegisterTemplates(systemGroup, NewTemplateService(db), logger)
 	authHandler.RegisterUserManagement(systemGroup)
+	authHandler.RegisterSystemManagement(systemGroup)
 	call := func(method, path, token, body string, status, code int) json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewBufferString(body))
@@ -158,6 +160,7 @@ func TestChannelsIntegration(t *testing.T) {
 	testProviderSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
 	testTemplateSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
 	testManagedUsers(t, ctx, db, rdb, pair.AccessToken, userPair.AccessToken, call)
+	testManagedSystems(t, ctx, db, rdb, pair.AccessToken, userPair.AccessToken, call)
 	// 并发压力回归：两个请求各关闭一个总开关，恰好一个成功；真实锁等待另有观测用例。
 	for range 8 {
 		if err := service.updateChannel(ctx, "phone", true, true); err != nil {
@@ -198,6 +201,7 @@ func TestChannelsIntegration(t *testing.T) {
 	}
 	call(http.MethodGet, path, pair.AccessToken, "", 500, 50000)
 	call(http.MethodGet, "/api/sys-user/users", pair.AccessToken, "", 500, 50000)
+	call(http.MethodGet, managedSystemsPath, pair.AccessToken, "", 500, 50000)
 	for _, providerPath := range []string{"/login-settings", "/login-providers/sms/aliyun", "/login-providers/sms/tencent", "/login-providers/email"} {
 		call(http.MethodGet, "/api/sys-user"+providerPath, pair.AccessToken, "", 500, 50000)
 	}

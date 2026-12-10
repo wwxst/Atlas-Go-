@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -26,41 +25,8 @@ func (h *Handler) RegisterUserManagement(group *gin.RouterGroup) {
 }
 
 func parseManagedUserQuery(values url.Values) (managedUserQuery, bool) {
-	query := managedUserQuery{page: 1, size: 10}
-	for _, field := range []struct {
-		key string
-		dst *int
-		max int64
-	}{{"page", &query.page, 1<<31 - 1}, {"pageSize", &query.size, 100}} {
-		if values.Has(field.key) {
-			n, err := strconv.ParseInt(values.Get(field.key), 10, 32)
-			if err != nil || n < 1 || n > field.max {
-				return managedUserQuery{}, false
-			}
-			*field.dst = int(n)
-		}
-	}
-	keyword := values.Get("keyword")
-	if len(keyword) > 200 || !utf8.ValidString(keyword) || len(utf16.Encode([]rune(keyword))) > 50 || strings.ContainsRune(keyword, 0) {
-		return managedUserQuery{}, false
-	}
-	query.keyword = strings.TrimSpace(keyword)
-	// 旧端状态筛选为可空 Integer；空值等同省略，不影响分页参数的必填规则。
-	if raw := values.Get("status"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n > 1 {
-			return managedUserQuery{}, false
-		}
-		query.status = &n
-	}
-	if values.Has("createdAtOrder") {
-		order := values.Get("createdAtOrder")
-		if order != "asc" && order != "desc" {
-			return managedUserQuery{}, false
-		}
-		query.ascending = order == "asc"
-	}
-	return query, true
+	query, ok := parseAccountListQuery(values, 50)
+	return managedUserQuery{page: query.page, size: query.size, keyword: query.keyword, status: query.status, ascending: query.order == "asc"}, ok
 }
 
 func (h userManagementHandler) page(c *gin.Context) {
