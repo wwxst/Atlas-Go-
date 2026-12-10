@@ -18,10 +18,12 @@ func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, erro
 	}
 
 	client := redis.NewClient(&redis.Options{
-		Addr:                  cfg.Addr,
-		Password:              cfg.Password,
-		DB:                    cfg.DB,
-		PoolSize:              cfg.PoolSize,
+		Addr:     cfg.Addr,
+		Password: cfg.Password,
+		DB:       cfg.DB,
+		PoolSize: cfg.PoolSize,
+		// 验证码消费、发送额度和登录计数不是幂等命令；响应丢失时不能重放。
+		MaxRetries:            -1,
 		ContextTimeoutEnabled: true,
 		DialTimeout:           cfg.DialTimeout,
 		ReadTimeout:           cfg.ReadTimeout,

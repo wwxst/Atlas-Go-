@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,8 +26,45 @@ func validConfig() Config {
 			ConnMaxLifetime: 30 * time.Minute,
 			ConnectTimeout:  5 * time.Second,
 		},
-		Redis:   RedisConfig{PoolSize: 10},
+		Redis:   RedisConfig{Addr: "127.0.0.1:6379", PoolSize: 10, DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second},
+		Auth:    AuthConfig{Secret: testSecret(), Issuer: "web-project", AccessTTL: time.Minute, RefreshTTL: time.Hour, RateWindow: time.Minute, MaxConcurrent: 8, MaxByIP: 60, MaxByAccount: 20},
 		Logging: LoggingConfig{Level: "info", Format: "json"},
+	}
+}
+
+func testSecret() string {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	return base64.StdEncoding.EncodeToString(key)
+}
+
+// TestSigningKeyLegacyBase64 验证同一旧签名密钥有无填充均解码为原始字节。
+func TestSigningKeyLegacyBase64(t *testing.T) {
+	want := bytes.Repeat([]byte{0xfb}, 32)
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		cfg := AuthConfig{Secret: encoding.EncodeToString(want)}
+		got, err := cfg.SigningKey()
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatal("Base64 填充差异不应改变签名密钥")
+		}
+	}
+	for _, encoded := range []string{"invalid=", base64.RawStdEncoding.EncodeToString(want[:31])} {
+		if _, err := (AuthConfig{Secret: encoded}).SigningKey(); err == nil {
+			t.Fatal("无效格式或过短密钥不能通过")
+		}
+	}
+}
+
+func TestConfigValidateRequiresAuthDependencies(t *testing.T) {
+	cfg := validConfig()
+	cfg.Auth.Secret = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("缺少 JWT 密钥应停止启动")
+	}
+	cfg = validConfig()
+	cfg.Redis.Addr = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("缺少 Redis 地址应停止启动")
 	}
 }
 
@@ -79,6 +119,7 @@ func TestLoadEnvironmentOverridesConfigFile(t *testing.T) {
 	t.Setenv("ATLAS_CONFIG_FILE", configPath)
 	t.Setenv("ATLAS_DATABASE_URL", "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable")
 	t.Setenv("ATLAS_REDIS_ADDR", "127.0.0.1:6379")
+	t.Setenv("ATLAS_AUTH_SECRET", testSecret())
 
 	cfg, err := Load()
 	if err != nil {

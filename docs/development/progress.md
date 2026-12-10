@@ -1,14 +1,16 @@
 # 后端迁移开发进度
 
-实施顺序见 [Java 到 Go 迁移方案](../migration/java-to-go.md)。真实迁移、数据完整性、全部适用 CI 和最终独立审查通过后，阶段 B 才进入「待验收」；「待验收」不等于已合并、已发布或已接管目标环境。
+实施顺序见 [Java 到 Go 迁移方案](../migration/java-to-go.md)。合并代码不等于已发布或已接管目标环境。
 
 | 编号 | 任务及依赖 | 状态 | 变更边界及独立验收 |
 | --- | --- | --- | --- |
 | A-01 | 核对工程基础 | 已完成（源码核对） | 只检查，不重建；基线执行结果见下文 |
-| B-01 | 移植 Flyway V1–V3 的最终结构（依赖 A-01） | 待验收 | `migrations/00001_atlas_initial_schema.sql`；PostgreSQL 17 空库初始化与约束、触发器、种子及主键语义验证通过 |
-| B-02 | 已有 V3 库基线接管（依赖 B-01） | 待验收 | `scripts/db/adopt-flyway-v3.sh`、`scripts/db/record-flyway-v3-baseline.sql`、`docs/database/flyway-v3-takeover.md`；合成 V3 接管、异常拒绝、结构和数据保留验证通过 |
-| B-03 | 真实集成测试、独立审查和交付（依赖 B-01/B-02） | 待验收 | `scripts/db/test-migrations.sh`、`scripts/db/testdata/`、`.github/workflows/go-quality.yml`；真实数据库用例和代码门禁通过，独立复审没有阻断问题 |
-| C | 认证与账号（依赖阶段 B 验收并合并） | 待开发 | 暂无 |
+| B-01 | 移植 Flyway V1–V3 的最终结构（依赖 A-01） | 已合并 | `migrations/00001_atlas_initial_schema.sql`；PostgreSQL 17 空库初始化与约束、触发器、种子及主键语义验证通过 |
+| B-02 | 已有 V3 库基线接管（依赖 B-01） | 已合并 | `scripts/db/adopt-flyway-v3.sh`、`scripts/db/record-flyway-v3-baseline.sql`、`docs/database/flyway-v3-takeover.md`；合成 V3 接管、异常拒绝、结构和数据保留验证通过 |
+| B-03 | 真实集成测试、独立审查和交付（依赖 B-01/B-02） | 已合并 | `scripts/db/test-migrations.sh`、`scripts/db/testdata/`、`.github/workflows/go-quality.yml`；真实数据库用例和代码门禁通过，独立复审没有阻断问题 |
+| C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已实现，待 CI | `internal/auth`、启动配置、受控管理员初始化；待真实 PostgreSQL/Redis 验证 |
+| C-02 | 普通用户与验证码（依赖 C-01） | 已实现，待 CI | 注册、登录、找回密码、资料与换绑、Redis 验证码及服务商发送；外部服务商待验收 |
+| C-03 | 阶段 C 验收（依赖 C-01/C-02） | 待验证 | 旧前端、哈希、Token、Session、权限和 CI |
 | D | 用户管理和系统设置（依赖 C） | 待开发 | 暂无 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
@@ -19,7 +21,19 @@
 - 测试：静态核对七张表、八个显式索引、七个更新时间触发器、26 条系统配置和四条通知种子；`bash -n`、缺少连接配置时拒绝执行、文档链接及 `git diff --check` 已通过。本机 Redis `PING` 返回 `PONG`，不代表 Go 集成测试通过。
 - 代码验收：[PR #2 的验收运行](https://github.com/wwxst/Atlas-Go-/actions/runs/48312648863) 对代码提交 `44574ea` 全绿。格式、vet、race、Go 构建、Docker 构建、镜像内 Goose 版本、迁移测试、容器就绪及优雅停止、golangci-lint 均成功。
 - 真实依赖：[验证任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48312648863/job/148333611534) 中，真实 PostgreSQL 17 和 Redis 的 `TestPostgresConnectionIntegration` 与 `TestRedisConnectionIntegration` 都实际执行并 `PASS`。镜像内 Goose v3.30.2 执行空库 `00001`；同一 PostgreSQL 17 测试通过合成 Flyway V3 样本接管、重复接管、接管前后主键/索引/约束/数据/序列快照一致、拒绝回退/非空初始化及异常连接/结构/历史/无效索引拒绝。
-- 独立审查：连接串优先级、跨 schema 外键遗漏已修复并独立复核。对 `58364b9` 的全量审查没有 P0/P1；两项 P2（其他 schema 非空、`pg_dump` 省略无效索引）在 `44574ea` 修复，独立复审无阻断项，相应 PostgreSQL 回归通过。`00001` 尚未合并或发布，只在隔离 CI 临时库执行过；修正仅加强前置检查，不改历史 Flyway 或业务结构。
-- 合并门禁：项目已授权常规开发与合并，但 [研发流程](ai-assisted-workflow.md#阶段-8ci合并与发布) 要求人工在本 PR 的最终 CI 和审查证据齐备后确认。通过后提交人工审批，不绕过分支保护。
-- 未验证：测试使用隔离的合成 V3 数据，不是任何目标环境的脱敏备份；实际切换前仍须按接管手册完成目标备份恢复演练。未操作生产库或启动阶段 C。
-- Git 提交及 PR：初始实现 `11e6f74`，验收测试补充 `46e046a`，审查修复 `44574ea`，开发分支 `feat/phase-b-database-baseline`。以 [PR #2 的最新提交和检查](https://github.com/wwxst/Atlas-Go-/pull/2/checks) 为合并证据；确认进度文档更新后的 PR 头提交也通过完整 CI 和文档复审，随后提交人工审批。批准且合并后，从最新 `main` 开始阶段 C。
+- 独立审查：连接串优先级、跨 schema 外键遗漏已修复并独立复核。对 `58364b9` 的全量审查没有 P0/P1；两项 P2（其他 schema 非空、`pg_dump` 省略无效索引）在 `44574ea` 修复，独立复审无阻断项，相应 PostgreSQL 回归通过。修正发生在 `00001` 合并前，未改历史 Flyway 或业务结构。
+- 未验证：测试使用隔离的合成 V3 数据，不是任何目标环境的脱敏备份；实际切换前仍须按接管手册完成目标备份恢复演练。未操作生产库。
+- [PR #2](https://github.com/wwxst/Atlas-Go-/pull/2) 的最终提交 `ff1ab36` 已通过 [完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48313924168) 和独立复审，经人工批准后以 `d28858c` 合并并验证远端 `main`。
+
+## 阶段 C 记录
+
+- 合并门禁更新见 [PR #3](https://github.com/wwxst/Atlas-Go-/pull/3)。`771c1e0` 的独立审查无阻断，[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48347975646) 通过，真实连接测试实际运行。合并调用被工具审批门禁拒绝，未重试或绕过。
+- 分支 `feat/phase-c-auth` 从已合并的 `d28858c` 切出，见[草稿 PR #4](https://github.com/wwxst/Atlas-Go-/pull/4)和[阶段 C 设计](../design/phase-c-auth.md)。阶段 C 未验收，不启动 D。
+- 初次 [CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48352037244) 构建和迁移通过，认证测试发现成功响应误用了错误结构（`msg:""` 而非 `null`）；已修正，有数据和无数据响应的 `httptest` 回归通过，待 CI 复测。
+- 初期 Go 依赖下载因 IPv6 超时失败；使用官方代理的 IPv4 下载后，按原 `go.sum` 校验补齐依赖。发现并修复一个未使用导入。最新 Go 代码的 `go test -count=1 -v ./...`、`go vet ./...` 和 `go build ./...` 均返回成功：Java JWT/bcrypt 样本、SSL/STARTTLS 隔离 SMTP、AES-256-GCM 向量，以及真实 Redis 8.10.1 的连接和验证码集成实际通过；两类账号的 PostgreSQL/Redis 联合测试与 PostgreSQL 连接测试因缺独占库跳过，Windows 本机无 CGO 编译器，未运行 `-race`。
+- 独立预审发现账号归属、UTC 注册时间、SMTP 7 位正文兼容和换绑错误优先级问题，已修复并补回归。账号绑定和 SMTP 回归已在本地实际运行；UTC 和换绑回归尚待 PostgreSQL/Redis 联合测试。预审不是对最终提交的独立复审。
+- 已在仓库外的临时目录准备 PostgreSQL 17.12，主要可执行文件的 EnterpriseDB Authenticode 签名有效；未启动数据库。工具拦截下载后执行官方 Goose v3.30.2 的命令，未运行迁移或联合测试。
+- 原 Auto mode 提交阻塞已解除。[PR #4](https://github.com/wwxst/Atlas-Go-/pull/4) 的 `15eb51b` 在 [CI 48451911193](https://github.com/wwxst/Atlas-Go-/actions/runs/48451911193) 实际通过 PostgreSQL 17/Goose 迁移和接管、`-race`、真实 PostgreSQL 和 Redis 联合测试（系统用户、普通用户和验证码）、构建和容器冒烟；`golangci-lint` 的 4 项诊断使整次 CI 失败，不能作为合并证据。
+- 对 `15eb51b` 的独立审查发现旧 Base64 密钥填充、Redis 非幂等命令自动重试、认证请求体读取期限和旧 SMTP `NONE` 兼容问题。已修复前三项和 4 项 lint 诊断；新增回归和真实 Redis、本地全量非 race 测试、vet、构建通过，改动需在新提交重新跑 CI 和独立复审。已静态核对管理端登录、刷新、`/me` 和退出；真实外部短信/SMTP、浏览器联调未验收。
+- `a1549b8` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941) 全部通过；[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48453225941/job/148834456921) 确认两类账号、验证码及 PostgreSQL/Redis 集成用例实际执行。独立复审关闭 Base64、Redis 重试及请求体期限三项问题，无新代码缺陷；当时的 SMTP 决策现已正式确认。
+- 2026-12-10 正式确认 Go 仅支持 `SSL`/`STARTTLS`、禁止 `NONE`；已同步 PRD、API 契约和切换清单。目标 TLS 中继真实邮件投递与旧 `NONE` 配置迁移保留为正式切换验收条件，不阻塞代码合并或后续研发。补充配置拒绝及 STARTTLS 未声明/升级失败时禁止明文认证和投递的环回测试，新提交仍须通过 CI 和独立审查。本次跟进在 Go 1.26.12 下独立运行 SMTP 源文件及测试：SSL/STARTTLS 正常投递、证书拒绝、NONE 配置拒绝、STARTTLS 扩展缺失/升级失败的实际环回测试连续五次通过；针对性 vet 与差异检查通过，完整依赖集成由 CI 验证。

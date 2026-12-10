@@ -480,7 +480,7 @@ PUT 请求：
 }
 ```
 
-`security` 取 `SSL`、`STARTTLS` 或 `NONE`。GET 响应字段为 `host`、`port`、`username`、`fromAddress`、`fromName`、`security`、`passwordConfigured`、`configured`，不回传密码。SMTP 连接、读取和写入超时均为 5 秒。
+Go 的 PUT 请求中 `security` 仅接受 `SSL` 或 `STARTTLS`，禁止旧 Java 支持的 `NONE`。STARTTLS 未成功升级至经过验证的 TLS 连接时必须发送失败，不得退回明文。GET 响应字段为 `host`、`port`、`username`、`fromAddress`、`fromName`、`security`、`passwordConfigured`、`configured`，不回传密码。SMTP 连接、读取和写入超时均为 5 秒。
 
 ### 短信模板登记
 

@@ -34,6 +34,9 @@ func TestRedisConnectionIntegration(t *testing.T) {
 		}
 	}()
 
+	if client.Options().MaxRetries != 0 {
+		t.Fatal("应用 Redis 客户端不应自动重放认证命令")
+	}
 	if err := client.Ping(ctx).Err(); err != nil {
 		t.Fatalf("Redis PING 失败：%v", err)
 	}

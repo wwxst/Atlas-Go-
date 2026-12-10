@@ -16,7 +16,7 @@ database:
   connect_timeout: 5s
 
 redis:
-  # 留空表示当前环境不启用 Redis；填写地址后启动时会检查连接。
+  # 认证和会话必须使用 Redis，填地址后启动时检查连接。
   addr: ""
   password: ""
   db: 0
@@ -24,6 +24,23 @@ redis:
   dial_timeout: 3s
   read_timeout: 3s
   write_timeout: 3s
+
+auth:
+  # 不在文件内保存真实密钥。使用 ATLAS_AUTH_SECRET 注入 Base64 编码的至少 32 字节密钥。
+  secret: ""
+  # SMTP/短信解密使用旧 STORAGE_ENCRYPTION_KEY，未配置时真实发送失败。
+  credential_key: ""
+  issuer: "web-project"
+  access_ttl: 30m
+  refresh_ttl: 720h
+  rate_window: 60s
+  max_concurrent: 8
+  max_by_ip: 60
+  max_by_account: 20
+  # 默认不信任转发 IP；仅将实际反向代理的地址或 CIDR 加入列表。
+  trusted_proxies: []
+  datacenter_id: 0
+  worker_id: 0
 
 logging:
   level: "info"
