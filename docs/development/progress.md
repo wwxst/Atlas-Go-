@@ -11,7 +11,7 @@
 | C-01 | 系统用户与公共认证（依赖阶段 B 合并） | 已合并 | JWT/Session、权限和真实 PostgreSQL/Redis 测试通过 |
 | C-02 | 普通用户与验证码（依赖 C-01） | 已合并 | 账号、验证码与隔离 TLS SMTP 测试通过；目标外部服务切换验收待办保留 |
 | C-03 | 阶段 C 代码验收（依赖 C-01/C-02） | 已合并 | 最终提交 CI 和独立审查通过；目标环境及浏览器联调留待切换验收 |
-| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01/D-04/D-05 与 D-03 列表/编辑代码门禁通过、尚未合并；普通用户启停语义待确认，D-02 系统用户切片开发中 |
+| D | 用户管理和系统设置（依赖 C） | 开发中 | [任务设计](../design/phase-d-management.md)；D-01/D-04/D-05 与 D-03 列表/编辑代码门禁通过、尚未合并；普通用户启停已接入本地集成分支、真实依赖验收待完成，D-02 删除和头像待实现 |
 | E | 文件存储（依赖 D） | 待开发 | 暂无 |
 | F | 前后端联调与切换（依赖 E） | 待开发 | 暂无 |
 
@@ -60,7 +60,7 @@
 - D-03 列表/资料编辑在 `feat/phase-d-user-profiles` 自 `5839cfd` 开发。实现系统用户鉴权、分页筛选和排序、大整数 ID 无损、批量在线查询、事务内替换三个资料字段及唯一冲突映射；没有变更会话校验或历史迁移。新增输入边界和隔离 PostgreSQL/Redis 集成测试。本机 `go test -count=1 -v ./...`、`go vet ./...`、`go build ./...` 通过，六项真实依赖测试明确 SKIP；最终 CI 与独立审查待办。
 - D-03 首个提交 `f1a5c36` 已推送到[草稿 PR #8](https://github.com/wwxst/Atlas-Go-/pull/8)。独立审查发现编辑沿用批量在线查询时会把 Redis 键类型错误当作离线，未按旧端回滚。已改为编辑使用单键 GET、仅缺键视为离线；列表保留 MGET。补真实 Redis 类型错误回滚、非空第二页和手机号搜索断言。本机 test/vet/build 与差异检查通过，真实依赖集成仍待修正提交 CI，新增差异需独立复审。
 - D-03 最终 `10ca8f59293f8ab64570c99c66318d6e78e17ad1` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48489705921) 全部成功；[日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48489705921/job/148957301654) 的六项真实 PostgreSQL/Redis 集成全部执行并 PASS，包含资料编辑的 Redis 类型错误回滚。独立复审关闭全部发现。PR #8 已更新最终证据并转 Ready，未合并。
-- D-03 启停暂不挂载：已核实旧 Java `updateStatus` 每次写状态都递增密码版本，而已确认 API 基线写明只改状态。旧凭据在重新启用后是否有效取决于此选择，详见[设计记录](../design/phase-d-management.md#d-03-启停语义待确认)；不静默改变契约或安全语义，其他切片继续。
+- D-03 启停暂不挂载：已核实旧 Java `updateStatus` 每次写状态都递增密码版本，而已确认 API 基线写明只改状态。旧凭据在重新启用后是否有效取决于此选择，此为早期 PR #8 的状态；现已确认启用不得恢复旧凭据，见[当前设计](../design/phase-d-management.md#d-03-启停与凭据失效)。
 - D-02 在 `feat/phase-d-system-accounts` 自 `10ca8f5` 实现系统用户列表、创建、资料编辑、启停和密码重置，保留 ID 1 停用保护、数字 ID、大小写不敏感唯一及状态/密码写入后的 `auth_version` 失效语义。删除、头像上传与真正的文件清理仍待存储实现；不挂空壳路由。不修改迁移或普通用户启停契约。
 - D-02 已增加表单边界单元测试及 settings 独占库的集成场景，覆盖真实登录、分页、冲突、Redis 类型错误导致创建/编辑回滚、同状态写入和重置后的 Access/Refresh 拒绝。本机非 race 测试、vet、Go 构建及差异检查通过；未配置独占 PostgreSQL/Redis，六个依赖集成用例本机 SKIP。
 - [草稿 PR #9](https://github.com/wwxst/Atlas-Go-/pull/9) 首次提交 `e73a9cf` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48499214419) 成功；[真实联测日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48499214419/job/148989038136) 确认六个依赖用例全部 PASS、无 SKIP，包含 D-02 场景。独立审查无 P0/P1，提出四项 P2：系统用户名与搜索需按旧端保留非 ASCII 空格、非法 UTF-8 输入不得静默替换、identity 主键碰撞不能报告为用户名重复、需用 PostgreSQL 行锁观测验证并发状态/密码写入。已修正并补回归；等待修正提交的真实 CI 和独立复审。

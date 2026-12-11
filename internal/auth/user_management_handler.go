@@ -22,6 +22,24 @@ func (h *Handler) RegisterUserManagement(group *gin.RouterGroup) {
 	management := userManagementHandler{service: userManagementService{accounts: h.service.accounts, sessions: h.service.sessions}, logger: h.logger}
 	group.GET("/users", management.page)
 	group.PUT("/users/:id", management.edit)
+	group.PATCH("/users/:id/status", management.changeStatus)
+}
+
+// changeStatus 独立处理启停，资料编辑接口不能改变账号状态或凭据版本。
+func (h userManagementHandler) changeStatus(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	var request struct {
+		Status *int `json:"status"`
+	}
+	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) || !validManagedAccountStatus(request.Status) {
+		httpx.WriteError(c, h.logger, badRequest)
+		return
+	}
+	if err := h.service.changeStatus(c.Request.Context(), id, *request.Status); err != nil {
+		httpx.WriteError(c, h.logger, err)
+		return
+	}
+	httpx.WriteSuccess(c, nil)
 }
 
 func parseManagedUserQuery(values url.Values) (managedUserQuery, bool) {

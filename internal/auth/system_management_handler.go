@@ -62,7 +62,7 @@ func validManagedSystemPassword(password string) bool {
 	return n >= 8 && n <= 24
 }
 
-func validManagedSystemStatus(status *int) bool {
+func validManagedAccountStatus(status *int) bool {
 	return status != nil && (*status == 0 || *status == 1)
 }
 
@@ -73,7 +73,7 @@ func (h systemManagementHandler) create(c *gin.Context) {
 		Password string `json:"password"`
 		Status   *int   `json:"status"`
 	}
-	if !decodeAuthJSON(c, &request, true) || !validManagedSystemPassword(request.Password) || !validManagedSystemStatus(request.Status) {
+	if !decodeAuthJSON(c, &request, true) || !validManagedSystemPassword(request.Password) || !validManagedAccountStatus(request.Status) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}
@@ -111,7 +111,7 @@ func (h systemManagementHandler) changeStatus(c *gin.Context) {
 	var request struct {
 		Status *int `json:"status"`
 	}
-	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) || !validManagedSystemStatus(request.Status) {
+	if err != nil || id < 1 || !decodeAuthJSON(c, &request, true) || !validManagedAccountStatus(request.Status) {
 		httpx.WriteError(c, h.logger, badRequest)
 		return
 	}

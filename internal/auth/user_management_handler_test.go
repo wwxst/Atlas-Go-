@@ -30,6 +30,10 @@ func TestManagedUserInputBoundary(t *testing.T) {
 	}
 	for _, id := range []string{"0", "-1", "9223372036854775808", "unknown"} {
 		call("PUT", path+"/"+id, `{"nickname":"Test","email":"test@example.invalid"}`)
+		call("PATCH", path+"/"+id+"/status", `{"status":0}`)
+	}
+	for _, body := range []string{`{}`, `{"status":null}`, `{"status":2}`, `{"status":"0"}`, `{"status":0} {}`} {
+		call("PATCH", path+"/9007199254740993/status", body)
 	}
 	for _, body := range []string{`null`, `{}`, `{"nickname":" ","email":"x@example.invalid"}`, `{"nickname":"Test","phone":null,"email":" "}`, `{"nickname":"Test","phone":123}`, `{"nickname":"Test","phone":"123"}`, `{"nickname":"Test","email":"invalid"}`, `{"nickname":"Test","email":"x@example.invalid"} {}`, `{"nickname":"` + strings.Repeat("😀", 26) + `","email":"x@example.invalid"}`} {
 		call("PUT", path+"/9007199254740993", body)

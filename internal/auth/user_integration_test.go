@@ -77,29 +77,7 @@ func TestUserAuthIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	Register(router, s, logger)
-	call := func(method, path, token string, body any, wantStatus, wantCode int) json.RawMessage {
-		t.Helper()
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(encoded))
-		req.Header.Set("Content-Type", "application/json")
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		var result struct {
-			Code int
-			Data json.RawMessage
-			Msg  *string
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != wantStatus || result.Code != wantCode || (wantCode == 200) != (result.Msg == nil) {
-			t.Fatalf("%s %s: HTTP=%d 业务码=%d；预期 %d/%d", method, path, rec.Code, result.Code, wantStatus, wantCode)
-		}
-		return result.Data
-	}
+	call := newUserAuthCaller(t, ctx, router)
 	// 首先验证未配置发送真实失败，不冒充成功；使用不同目标隔离发送间隔。
 	const prefix = "/api/user/auth"
 	call(http.MethodPost, prefix+"/send-code", "", map[string]string{"target": "unsent-" + target, "targetType": email, "scene": "REGISTER"}, 500, 50000)
@@ -125,19 +103,7 @@ func TestUserAuthIntegration(t *testing.T) {
 	}
 	readCode := func(scene, recipient, token string) string {
 		t.Helper()
-		body := map[string]string{"target": "  " + strings.ToUpper(recipient) + "  ", "targetType": email, "scene": scene}
-		call(http.MethodPost, prefix+"/send-code", token, body, 200, 200)
-		select {
-		case msg := <-messages:
-			_, after, ok := strings.Cut(readFixtureMailBody(t, msg), "您的验证码为：")
-			if !ok || len(after) < 6 || !codeFormat.MatchString(after[:6]) {
-				t.Fatal("本地 SMTP 未收到正确验证码邮件")
-			}
-			return after[:6]
-		case <-ctx.Done():
-			t.Fatal("等待本地 SMTP 超时")
-			return ""
-		}
+		return readUserAuthCode(t, ctx, call, messages, scene, recipient, token)
 	}
 	registerCode := readCode("REGISTER", target, "")
 	call(http.MethodPost, prefix+"/send-code", "", map[string]string{"target": target, "targetType": email, "scene": "REGISTER"}, 400, 40012)
@@ -157,7 +123,11 @@ func TestUserAuthIntegration(t *testing.T) {
 		ID, Email, UserNo, CreatedAt string
 		Phone                        *string
 	}
-	if err := json.Unmarshal(data, &me); err != nil || me.ID == "" || me.Email != target || len(me.UserNo) != 6 || me.Phone != nil || strings.HasSuffix(me.CreatedAt, "Z") {
+	var committedIDs []int64
+	if err := db.WithContext(ctx).Table("user_account").Where("email = ?", target).Pluck("id", &committedIDs).Error; err != nil || len(committedIDs) != 1 {
+		t.Fatal("正常注册未提交唯一账号")
+	}
+	if err := json.Unmarshal(data, &me); err != nil || me.ID != strconv.FormatInt(committedIDs[0], 10) || me.Email != target || len(me.UserNo) != 6 || me.Phone != nil || strings.HasSuffix(me.CreatedAt, "Z") {
 		t.Fatal("当前用户资料未遵守字符串 ID 和字段契约")
 	}
 	createdAt, err := time.Parse("2006-01-02T15:04:05", me.CreatedAt)
@@ -220,5 +190,91 @@ func TestUserAuthIntegration(t *testing.T) {
 	row, err := s.accounts.managedUserByID(ctx, id)
 	if err != nil || row.Email == nil || *row.Email != newTarget || row.Nickname == nil || *row.Nickname != "测试账号" {
 		t.Fatal("在线依赖故障时，管理更新没有完整回滚")
+	}
+	t.Run("registration_commit_failure", func(t *testing.T) {
+		checkRegistrationCommitFailure(t, ctx, dsn, cache, cfg, seed[:], provider, messages, "commit-"+target, password)
+	})
+	t.Run("registration_session_rejected", func(t *testing.T) {
+		t.Run("password", func(t *testing.T) {
+			checkRegistrationSessionRejected(t, ctx, appDB, cache, cfg, seed[:], provider, messages, "redis-password-"+target, password)
+		})
+		t.Run("verification_code", func(t *testing.T) {
+			checkRegistrationSessionRejected(t, ctx, appDB, cache, cfg, seed[:], provider, messages, "redis-code-"+target, "")
+		})
+	})
+	t.Run("registration_reply_lost", func(t *testing.T) {
+		t.Run("password", func(t *testing.T) {
+			checkRegistrationReplyLost(t, ctx, sqlDB, router, messages, "lost-password-"+target, password)
+		})
+		t.Run("verification_code", func(t *testing.T) {
+			checkRegistrationReplyLost(t, ctx, sqlDB, router, messages, "lost-code-"+target, "")
+		})
+	})
+}
+
+type userAuthCaller func(method, path, token string, body any, wantStatus, wantCode int) json.RawMessage
+
+// newUserAuthCaller 使用实际 Handler 并检查响应包装，不在测试失败时回显凭据或响应正文。
+func newUserAuthCaller(t *testing.T, ctx context.Context, router *gin.Engine) userAuthCaller {
+	t.Helper()
+	return func(method, path, token string, body any, wantStatus, wantCode int) json.RawMessage {
+		t.Helper()
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(encoded))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var result struct {
+			Code int
+			Data json.RawMessage
+			Msg  json.RawMessage
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != wantStatus || result.Code != wantCode {
+			t.Fatalf("%s %s: HTTP=%d 业务码=%d；预期 %d/%d", method, path, rec.Code, result.Code, wantStatus, wantCode)
+		}
+		if wantCode == 200 {
+			if !bytes.Equal(result.Msg, []byte("null")) || len(result.Data) == 0 {
+				t.Fatalf("%s %s: 成功包装缺少 msg:null 或 data", method, path)
+			}
+		} else {
+			var msg string
+			if !bytes.Equal(result.Data, []byte("null")) || json.Unmarshal(result.Msg, &msg) != nil || strings.TrimSpace(msg) == "" {
+				t.Fatalf("%s %s: 失败包装缺少消息或 data:null", method, path)
+			}
+			if wantStatus == http.StatusInternalServerError && msg != "服务器内部错误" {
+				t.Fatalf("%s %s: 服务器错误未使用通用消息", method, path)
+			}
+			if wantCode == 40015 && msg != "该手机号或邮箱已注册，请使用密码或登录验证码登录" {
+				t.Fatalf("%s %s: 已注册响应缺少登录指引", method, path)
+			}
+		}
+		return result.Data
+	}
+}
+
+// readUserAuthCode 通过真实发送链路取验证码；仅测试进程的环回 TLS 接收器会收到邮件。
+func readUserAuthCode(t *testing.T, ctx context.Context, call userAuthCaller, messages <-chan fixtureMail, scene, recipient, token string) string {
+	t.Helper()
+	body := map[string]string{"target": "  " + strings.ToUpper(recipient) + "  ", "targetType": email, "scene": scene}
+	call(http.MethodPost, "/api/user/auth/send-code", token, body, 200, 200)
+	select {
+	case msg := <-messages:
+		if msg.recipient != recipient {
+			t.Fatal("本地 SMTP 信封未发给当前合成目标")
+		}
+		_, after, ok := strings.Cut(readFixtureMailBody(t, msg.data), "您的验证码为：")
+		if !ok || len(after) < 6 || !codeFormat.MatchString(after[:6]) {
+			t.Fatal("本地 SMTP 未收到正确验证码邮件")
+		}
+		return after[:6]
+	case <-ctx.Done():
+		t.Fatal("等待本地 SMTP 超时")
+		return ""
 	}
 }

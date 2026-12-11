@@ -20,7 +20,7 @@ var (
 	codeTooFrequent = apperr.New(400, 40012, "验证码发送过于频繁")
 	codeLimit       = apperr.New(400, 40013, "今日验证码发送次数已达上限")
 	codeInvalid     = apperr.New(400, 40014, "验证码无效或已过期")
-	registered      = apperr.New(400, 40015, "该手机号或邮箱已注册")
+	registered      = apperr.New(400, 40015, "该手机号或邮箱已注册，请使用密码或登录验证码登录")
 	notRegistered   = apperr.New(400, 40016, "该手机号或邮箱尚未注册")
 	bound           = apperr.New(400, 40017, "该手机号或邮箱已被绑定")
 	userDisabled    = apperr.New(403, 40303, "当前账号已被禁用")

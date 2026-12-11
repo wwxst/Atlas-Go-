@@ -45,7 +45,7 @@
 ## 4. 密码与版本失效
 
 - 密码使用 bcrypt 哈希。
-- 普通用户修改或重置密码时递增 password_version，旧 Refresh Token 不得续期。
+- 普通用户修改或重置密码、或由管理员成功写入状态时，递增 `password_version`。访问和刷新均核对数据库中的状态和版本；重新启用不会恢复旧凭据，无需批量删除 Redis Session。
 - 系统用户重置密码或变更状态时递增 auth_version。
 - 系统用户受保护请求需要核对当前状态和 auth_version；停用、密码重置或版本变化后旧 Token 失效。
 - 重新启用系统用户不能恢复旧版本 Token。

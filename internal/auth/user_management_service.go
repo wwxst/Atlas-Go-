@@ -10,7 +10,7 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/apperr"
 )
 
-// userManagementService 负责普通用户管理，复用账号持久化和活动状态，不修改会话规则。
+// userManagementService 负责普通用户资料、状态及对应的凭据失效。
 type userManagementService struct {
 	accounts repository
 	sessions sessionStore
@@ -106,4 +106,18 @@ func (s userManagementService) edit(ctx context.Context, id int64, input managed
 	})
 	// 提交阶段的驱动报错也可能包含资料字段；保留错误链供 HTTP 映射，不直接记录原文。
 	return result, dep("保存普通用户资料事务失败", err)
+}
+
+// changeStatus 沿用旧端的状态写入语义。状态和凭据版本同一次更新提交，避免启用后旧会话复活。
+func (s userManagementService) changeStatus(ctx context.Context, id int64, status int) error {
+	updated, err := s.accounts.updateUser(ctx, id, map[string]any{
+		"status": status, "password_version": gorm.Expr("password_version + 1"),
+	})
+	if err != nil {
+		return dep("更新普通用户状态失败", err)
+	}
+	if !updated {
+		return apperr.New(http.StatusBadRequest, 40000, "用户不存在")
+	}
+	return nil
 }

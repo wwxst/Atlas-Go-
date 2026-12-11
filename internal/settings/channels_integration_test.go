@@ -161,6 +161,7 @@ func TestChannelsIntegration(t *testing.T) {
 	testTemplateSettings(t, ctx, db, pair.AccessToken, userPair.AccessToken, call)
 	testManagedUsers(t, ctx, db, rdb, pair.AccessToken, userPair.AccessToken, call)
 	testManagedSystems(t, ctx, db, rdb, router, pair.AccessToken, userPair.AccessToken, call)
+	testManagedUserStatus(t, ctx, db, pair.AccessToken, userPair, password, call)
 	// 并发压力回归：两个请求各关闭一个总开关，恰好一个成功；真实锁等待另有观测用例。
 	for range 8 {
 		if err := service.updateChannel(ctx, "phone", true, true); err != nil {

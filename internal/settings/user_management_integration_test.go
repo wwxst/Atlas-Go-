@@ -8,6 +8,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
+
+	"github.com/wwxst/Atlas-Go-/internal/auth"
 )
 
 // testManagedUsers 复用阶段 D 的独占迁移库和真实会话，验证普通用户管理的对外边界。
@@ -32,7 +34,7 @@ func testManagedUsers(t *testing.T, ctx context.Context, db *gorm.DB, cache *red
 	}).Error; err != nil {
 		t.Fatal("准备同时间停用账号失败")
 	}
-	// 即使 Redis 有活动标记，停用账号依旧离线；测试不调用未实现的启停管理接口。
+	// 即使 Redis 有活动标记，从库读取的停用账号仍应显示离线。
 	if err := cache.Set(ctx, "auth:presence:USER:42", "1", time.Minute).Err(); err != nil {
 		t.Fatal("准备停用账号在线标记失败")
 	}
@@ -173,4 +175,74 @@ waitForExpiry:
 	if err := cache.Del(ctx, presence, "auth:presence:USER:42").Err(); err != nil {
 		t.Fatal("清理合成活动标记失败")
 	}
+}
+
+// testManagedUserStatus 验证旧 Access 和 Refresh 在停用、再启用后都失效，只有新登录可用。
+func testManagedUserStatus(t *testing.T, ctx context.Context, db *gorm.DB, adminToken string, old auth.TokenPair, password string, call settingsTestCall) {
+	t.Helper()
+	const accountID int64 = 9007199254740993
+	const statusPath = "/api/sys-user/users/9007199254740993/status"
+	const loginPath = "/api/user/auth/login"
+	const refreshPath = "/api/user/auth/refresh"
+	const mePath = "/api/user/me"
+	body := func(fields map[string]string) string {
+		t.Helper()
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal("编码合成认证请求失败")
+		}
+		return string(encoded)
+	}
+	if old.AccessToken == "" || old.RefreshToken == "" {
+		t.Fatal("未取得停用前的双 Token")
+	}
+	oldRefresh := body(map[string]string{"refreshToken": old.RefreshToken})
+	// 上一组资料测试将邮箱换绑成了手机号；重新打开手机号渠道，避免把渠道关闭误判成账号停用。
+	call("PUT", "/api/sys-user/auth-channels/phone", adminToken, `{"enabled":true,"codeEnabled":false}`, 200, 200)
+	login := body(map[string]string{"targetType": "PHONE", "target": "13800138000", "password": password})
+	call("POST", loginPath, "", login, 200, 200)
+	call("GET", mePath, old.AccessToken, "", 200, 200)
+	call("POST", refreshPath, "", oldRefresh, 200, 200)
+	call("PATCH", statusPath, "", `{"status":0}`, 401, 40102)
+	call("PATCH", statusPath, old.AccessToken, `{"status":0}`, 403, 40301)
+	call("PATCH", "/api/sys-user/users/999999/status", adminToken, `{"status":0}`, 400, 40000)
+	version := func(status int) int64 {
+		t.Helper()
+		var state struct {
+			Status          int
+			PasswordVersion int64
+		}
+		if err := db.WithContext(ctx).Table("user_account").Select("status", "password_version").Where("id = ?", accountID).Take(&state).Error; err != nil || state.Status != status {
+			t.Fatal("普通用户实际状态与管理操作不符")
+		}
+		return state.PasswordVersion
+	}
+	before := version(1)
+	for _, status := range []int{0, 0, 1} {
+		payload := `{"status":0}`
+		if status == 1 {
+			payload = `{"status":1}`
+		}
+		if got := call("PATCH", statusPath, adminToken, payload, 200, 200); string(got) != "null" {
+			t.Fatal("更新状态成功应返回 data:null")
+		}
+		before++
+		if version(status) != before {
+			t.Fatal("状态更新没有在数据库中同步推进凭据版本")
+		}
+		call("GET", mePath, old.AccessToken, "", 401, 40102)
+		call("POST", refreshPath, "", oldRefresh, 401, 40104)
+		if status == 0 {
+			call("POST", loginPath, "", login, 403, 40303)
+		}
+	}
+	var fresh auth.TokenPair
+	if err := json.Unmarshal(call("POST", loginPath, "", login, 200, 200), &fresh); err != nil || fresh.AccessToken == "" || fresh.RefreshToken == "" {
+		t.Fatal("启用后新登录未返回双 Token")
+	}
+	var user struct{ ID string }
+	if err := json.Unmarshal(call("GET", mePath, fresh.AccessToken, "", 200, 200), &user); err != nil || user.ID != "9007199254740993" {
+		t.Fatal("新凭据没有指向重新启用的账号")
+	}
+	call("POST", refreshPath, "", body(map[string]string{"refreshToken": fresh.RefreshToken}), 200, 200)
 }

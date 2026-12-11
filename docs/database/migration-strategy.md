@@ -13,7 +13,7 @@
 Go 版本使用 Goose 管理 SQL schema：
 
 - 迁移目录统一为根目录 migrations/。
-- 文件采用有序版本号和描述性名称。
+- 文件采用有序版本号和描述性名称，说明变更目的及数据影响。表和重要字段的数据库注释随 Goose 迁移维护。
 - 每个迁移明确 Up；只有确实可逆且安全时才提供 Down。
 - 已发布迁移不可编辑；后续变更新增版本。
 - 不在应用启动时调用 GORM AutoMigrate。
@@ -43,7 +43,7 @@ Go 版本使用 Goose 管理 SQL schema：
 
 ## 4. 现有 schema 参考
 
-现有 Java 后端的 Flyway V1–V3 脚本保存在 database/legacy-flyway/，仅供核对和移植，不属于 Goose 执行目录。
+现有 Java 后端的 Flyway V1–V3 脚本见 [legacy-flyway](legacy-flyway/)，仅供核对和移植，不属于 Goose 执行目录。
 
 当前 schema 的主要表：
 

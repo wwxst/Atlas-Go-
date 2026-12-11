@@ -333,16 +333,15 @@ Content-Type: application/json
 
 ```http
 PATCH /api/sys-user/users/{id}/status
+Authorization: Bearer <accessToken>
 Content-Type: application/json
 
 {"status": 0}
 ```
 
-仅 `SCOPE_admin` 可调用。`status` 必填，`0` 表示停用，`1` 表示启用；只修改账号状态，
-不修改昵称、联系方式、密码、密码版本、头像、用户号码和创建时间。
-成功返回 `code: 200, data: null`，重复提交相同状态成功。非法状态或用户不存在返回 `40000`。
-停用后登录、个人资料接口和 Refresh 续期按既有禁用账号规则拒绝；启用后可重新登录。
-接口不主动删除 Redis 会话或修改密码版本，与状态修改重叠的认证请求沿用现有状态检查规则。
+仅 `SCOPE_admin` 可调用。`status` 必填，`0` 表示停用，`1` 表示启用。每次成功写入（包括重复提交相同状态）都原子更新状态并递增 `password_version`；不改密码或其他用户资料。成功返回 `code: 200, data: null`；非法状态或用户不存在返回 `40000`。
+
+停用后不能登录、访问受保护的用户接口或续期。旧 Access Token 和 Refresh Token 在重新启用后也不会恢复，必须重新登录。接口不主动批量删除 Redis Session；与状态修改重叠的认证请求以实际读到的数据库状态和版本为准。
 
 ## 渠道配置
 
@@ -587,7 +586,9 @@ Content-Type: application/json
 }
 ```
 
-目标已注册返回 `40015`。
+Go 服务先提交账号，再创建 Redis Session。注册返回 `500/50000` 或成功响应丢失时，不能据此判断账号是否已创建。可以先用原密码登录；未设置密码时，需重新申请 `LOGIN` 验证码，不能用 `REGISTER` 验证码登录。确认未注册时，再申请新的 `REGISTER` 验证码。不要自动重放注册或发送验证码，也不要把密码登录失败当作未注册。
+
+已注册目标再次注册或申请 `REGISTER` 验证码返回 `400/40015`，提示使用密码或登录验证码登录。客户端按 `code` 分支，不匹配 `msg` 文案。`40015` 不证明上次请求成功，也不表示当前请求已认证。
 
 ### 登录
 

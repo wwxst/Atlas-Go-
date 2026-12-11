@@ -13,9 +13,9 @@
 
 ## 开发规范
 
-- [Go 开发规范](development/go-standards.md)：命名、分层、错误、并发、GORM、HTTP、安全和测试。
-- [AI 辅助研发流程](development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立 Review、CI 和人工审批。
-- [质量门禁](development/quality-gates.md)：修改前检查、格式化、静态检查、测试和交付记录。
+- [开发入口](../AGENTS.md)：Atlas 项目边界及 Pstack 研发方法。
+- [Go 开发规范](development/go-standards.md)：分层、HTTP、GORM、错误处理与安全。
+- [测试与验收](development/quality-gates.md)：实际命令、隔离环境及验收标准。
 - [发布与升级流程](development/release.md)：未来接入生产发布时的数据库备份、迁移、部署和失败处理门禁。
 - [排障手册](development/troubleshooting.md)：按 request_id、依赖和数据库迁移定位问题。
 
@@ -37,12 +37,6 @@
 - [Java 到 Go 迁移方案](migration/java-to-go.md)：分阶段迁移、数据保护、前后端联调和切换。
 - [阶段 D 实施设计](design/phase-d-management.md)：用户管理与系统设置切片、事务边界和独立验证。
 - [开发进度清单](development/progress.md)：阶段任务、交付证据与未完成事项。
-
-## 可复用模板
-
-- [需求模板](templates/requirement-template.md)：需求背景、范围、规则和验收标准。
-- [技术设计模板](templates/technical-design-template.md)：模块、数据库、API、权限、测试和发布设计。
-- [任务拆分模板](templates/task-breakdown-template.md)：依赖关系、文件边界和独立验收任务。
 
 ## 文档维护规则
 
