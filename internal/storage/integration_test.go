@@ -59,18 +59,23 @@ func (f *fakeOSS) ListBuckets(context.Context, Credentials) ([]Bucket, error) {
 	return append([]Bucket(nil), f.buckets...), nil
 }
 
-func (f *fakeOSS) Validate(_ context.Context, target Space, _ Credentials) error {
+func (f *fakeOSS) CheckAccess(_ context.Context, target Space, _ Credentials) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	found := false
 	for _, bucket := range f.buckets {
 		if bucket.BucketName == target.BucketName && bucket.RegionID == target.RegionID {
-			found = true
+			return nil
 		}
 	}
-	if !found {
-		return apperr.New(http.StatusBadRequest, 40000, "Bucket 实际地域与选择的地域不一致")
+	return apperr.New(http.StatusBadRequest, 40000, "Bucket 实际地域与选择的地域不一致")
+}
+
+func (f *fakeOSS) Validate(ctx context.Context, target Space, creds Credentials) error {
+	if err := f.CheckAccess(ctx, target, creds); err != nil {
+		return err
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.acl[target.BucketName] != "public-read" {
 		return apperr.New(http.StatusBadRequest, 40000, "头像空间必须使用公共读权限")
 	}
@@ -395,6 +400,36 @@ func TestStorageIntegration(t *testing.T) {
 	call.data(http.MethodPost, "/api/sys-user/storage/spaces", `{"bucketName":"atlas-empty","regionId":"cn-shenzhen","accessPermission":"public-read"}`, 200, &empty)
 	call.raw(http.MethodDelete, "/api/sys-user/storage/spaces/"+strconv.FormatInt(empty.ID, 10), "", 200, 200)
 
+	// 同步会把云端私有 Bucket 一并绑定。私有 Bucket 只说明它不是头像空间，
+	// 不应让凭据更新或其它公共读空间的绑定失败；但把它设为默认空间仍必须被拒绝。
+	oss.addBucket("atlas-vault", "oss-cn-beijing", "private")
+	var vaultSync SyncVO
+	call.data(http.MethodPost, "/api/sys-user/storage/spaces/sync", "", 200, &vaultSync)
+	// 同步会重新绑定刚解除的 atlas-empty，并新增私有 atlas-vault。
+	if vaultSync.SyncedCount != 2 {
+		t.Fatalf("同步应绑定私有 Bucket：%d", vaultSync.SyncedCount)
+	}
+	var afterPrivate CredentialsVO
+	call.data(http.MethodPut, "/api/sys-user/storage/oss/credentials", `{"accessKeyId":"LTAI-next","accessKeySecret":"synthetic-secret-2"}`, 200, &afterPrivate)
+	if !afterPrivate.Configured {
+		t.Fatal("绑定私有 Bucket 后凭据更新应成功")
+	}
+	oss.addBucket("atlas-extra", "oss-cn-shenzhen", "public-read")
+	var extra SpaceVO
+	call.data(http.MethodPost, "/api/sys-user/storage/spaces", `{"bucketName":"atlas-extra","regionId":"cn-shenzhen","accessPermission":"public-read"}`, 200, &extra)
+	call.data(http.MethodGet, "/api/sys-user/storage/spaces?page=1&pageSize=100", "", 200, &page)
+	var vaultID int64
+	for _, row := range page.Records {
+		if row.BucketName == "atlas-vault" {
+			vaultID = row.ID
+		}
+	}
+	if vaultID == 0 {
+		t.Fatal("同步未绑定私有 Bucket")
+	}
+	call.raw(http.MethodPut, "/api/sys-user/storage/spaces/"+strconv.FormatInt(vaultID, 10)+"/default", "", 400, 40000)
+	call.raw(http.MethodDelete, "/api/sys-user/storage/spaces/"+strconv.FormatInt(extra.ID, 10), "", 200, 200)
+
 	// 切回本地后，旧 OSS 头像仍按记录重定向，新头像写入本地并清理旧 OSS 对象。
 	call.raw(http.MethodPut, "/api/sys-user/storage/settings", `{"storageType":"local"}`, 200, 200)
 	if _, headers := call.fileRaw(http.MethodGet, "/files/"+strconv.FormatInt(ossFileID, 10), 302); headers.Get("Location") == "" {
@@ -404,6 +439,10 @@ func TestStorageIntegration(t *testing.T) {
 	if oss.objectCount() != 0 {
 		t.Fatal("切换为本地后仍写入 OSS，或旧对象未清理")
 	}
+
+	// 上传元数据写入必须与空间删除串行：用真实行锁阻塞上传，确认它确实在等锁后再释放。
+	call.raw(http.MethodPut, "/api/sys-user/storage/settings", `{"storageType":"aliyun"}`, 200, 200)
+	lockUpload(t, ctx, db, call, secondPath, space.ID, avatarPNG)
 
 	// 删除系统用户：ID 1 受保护，其他用户删除后清理头像文件。
 	call.raw(http.MethodDelete, "/api/sys-user/sys-users/1", "", 400, 40000)
@@ -570,6 +609,105 @@ func (c *caller) upload(path, filename string, data []byte, status int, dst any)
 		}
 	}
 	return response.Data
+}
+
+// lockUpload 验证头像元数据写入会等待目的空间的行锁：持锁期间上传必须阻塞，
+// 释放后成功且文件记录指向该空间。上传请求在独立 goroutine 中执行。
+func lockUpload(t *testing.T, ctx context.Context, db *gorm.DB, call *caller, userPath string, spaceID int64, png []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	blocker := db.WithContext(ctx).Begin()
+	if blocker.Error != nil {
+		t.Fatal("开启空间行锁测试事务失败")
+	}
+	var wg sync.WaitGroup
+	defer func() {
+		_ = blocker.Rollback().Error
+		cancel()
+		wg.Wait()
+	}()
+	var pid int
+	if err := blocker.Raw("SELECT pg_backend_pid()").Scan(&pid).Error; err != nil {
+		t.Fatal("获取空间持锁事务失败")
+	}
+	var lockedID int64
+	if err := blocker.Raw("SELECT id FROM storage_space WHERE id = ? FOR UPDATE", spaceID).Scan(&lockedID).Error; err != nil || lockedID != spaceID {
+		t.Fatal("未锁定目标存储空间")
+	}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "avatar.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(png); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan *httptest.ResponseRecorder, 1)
+	wg.Go(func() {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, userPath+"/avatar", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+call.token)
+		w := httptest.NewRecorder()
+		call.router.ServeHTTP(w, req)
+		result <- w
+	})
+	waitForWaiter(t, ctx, db, pid)
+	if err := blocker.Commit().Error; err != nil {
+		t.Fatal("释放空间行锁失败")
+	}
+	w := <-result
+	var response struct {
+		Code int
+		Data struct {
+			Avatar *string `json:"avatar"`
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != 200 || response.Code != 200 || response.Data.Avatar == nil {
+		t.Fatalf("释放空间行锁后上传应成功：%d %s", w.Code, w.Body.String())
+	}
+	var record struct {
+		Provider string
+		SpaceID  *int64
+	}
+	if err := db.WithContext(ctx).Table("storage_file").Select("provider", "space_id").Where("id = ?", fileID(t, *response.Data.Avatar)).Take(&record).Error; err != nil ||
+		record.Provider != "aliyun" || record.SpaceID == nil || *record.SpaceID != spaceID {
+		t.Fatal("上传后的文件记录未指向被锁定的空间")
+	}
+}
+
+// waitForWaiter 等待至少一个真实事务在 PostgreSQL 中等待测试行锁。
+func waitForWaiter(t *testing.T, ctx context.Context, db *gorm.DB, pid int) {
+	t.Helper()
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var count int64
+		err := db.WithContext(ctx).Raw(`WITH RECURSIVE waiting(pid) AS (
+ SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))
+ UNION
+ SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid = ANY(pg_blocking_pids(a.pid))
+) SELECT count(*) FROM waiting`, pid).Scan(&count).Error
+		if err != nil {
+			t.Fatal("观察数据库锁等待失败")
+		}
+		if count >= 1 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("等待上传事务进入锁等待超时")
+		case <-deadline.C:
+			t.Fatal("上传没有等待空间行锁，元数据写入未与空间删除串行")
+		case <-ticker.C:
+		}
+	}
 }
 
 // fileRaw 直接调用公开文件入口，不发送 Authorization，验证其不依赖管理端 Token。

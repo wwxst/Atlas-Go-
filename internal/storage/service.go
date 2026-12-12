@@ -465,7 +465,12 @@ func (s *Service) DeleteSpace(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if _, err := r.requireSpace(ctx, id); err != nil {
+		// 锁定空间行，与上传方的 FOR SHARE 串行：删除前统计到的引用数一定包含
+		// 已完成写入的上传，不会把仍在引用的空间误判为空闲。
+		if _, err := r.spaceByIDLocked(ctx, id, "UPDATE"); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return spaceNotFound
+			}
 			return err
 		}
 		if snap.DefaultSpace == id {
@@ -534,7 +539,9 @@ func (s *Service) StoreAvatar(ctx context.Context, header *multipart.FileHeader)
 	}
 	if err := s.inTransaction(ctx, func(tx *gorm.DB) error {
 		if destination != nil {
-			current, err := (repository{db: tx}).spaceByID(ctx, destination.ID)
+			// 共享锁阻止并发 DeleteSpace 在本次元数据写入前删除目的地；
+			// 与删除方的排他锁串行后，任一顺序都不会留下悬空 space_id。
+			current, err := (repository{db: tx}).spaceByIDShared(ctx, destination.ID)
 			if err != nil || !sameDestination(*destination, current) {
 				return apperr.New(http.StatusBadRequest, 40000, "上传期间存储目的地发生变化，请重试")
 			}
@@ -775,7 +782,8 @@ func (s *Service) candidateCredentials(snap snapshot, id, secret *string) (Crede
 	return Credentials{AccessKeyID: *id, AccessKeySecret: *secret}, &candidate{Credentials: Credentials{AccessKeyID: *id, AccessKeySecret: *secret}, encrypted: encrypted}, nil
 }
 
-// verifyAllSpaces 验证候选凭据能查询 Bucket，并访问全部已绑定空间；启用 OSS 时默认空间也必须可用。
+// verifyAllSpaces 验证候选凭据能查询 Bucket，并能访问全部已绑定空间；启用 OSS 时默认空间还必须是公共读。
+// 同步会绑定云端全部 Bucket（含私有 Bucket），因此这里只校验访问能力，不把无关私有空间当成凭据错误。
 func (s *Service) verifyAllSpaces(ctx context.Context, creds Credentials, snap snapshot) error {
 	spaces, err := (repository{db: s.db}).allSpaces(ctx)
 	if err != nil {
@@ -784,14 +792,12 @@ func (s *Service) verifyAllSpaces(ctx context.Context, creds Credentials, snap s
 	if _, err := s.oss.ListBuckets(ctx, creds); err != nil {
 		return err
 	}
-	seen := make(map[int64]bool, len(spaces))
 	for _, row := range spaces {
-		if err := s.oss.Validate(ctx, row, creds); err != nil {
+		if err := s.oss.CheckAccess(ctx, row, creds); err != nil {
 			return err
 		}
-		seen[row.ID] = true
 	}
-	if snap.Type == providerAliyun && snap.DefaultSpace > 0 && !seen[snap.DefaultSpace] {
+	if snap.Type == providerAliyun && snap.DefaultSpace > 0 {
 		destination, err := s.requireSpace(ctx, snap.DefaultSpace)
 		if err != nil {
 			return err
@@ -932,6 +938,9 @@ func escapeKey(key string) string {
 // OSSClient 是 OSS 调用的最小边界；测试用实现验证业务规则，不访问外部服务。
 type OSSClient interface {
 	ListBuckets(context.Context, Credentials) ([]Bucket, error)
+	// CheckAccess 只验证凭据能访问空间且地域一致，不要求公共读。
+	CheckAccess(context.Context, Space, Credentials) error
+	// Validate 在 CheckAccess 之上要求空间实际 ACL 为公共读。
 	Validate(context.Context, Space, Credentials) error
 	Put(Space, Credentials, string, []byte, string) error
 	Delete(Space, Credentials, string) error
@@ -985,7 +994,7 @@ func (o realOSS) ListBuckets(ctx context.Context, creds Credentials) ([]Bucket, 
 	}
 }
 
-func (o realOSS) Validate(ctx context.Context, target Space, creds Credentials) error {
+func (o realOSS) CheckAccess(ctx context.Context, target Space, creds Credentials) error {
 	client, err := o.client(target.RegionID, creds)
 	if err != nil {
 		return storageFailure(err)
@@ -997,6 +1006,17 @@ func (o realOSS) Validate(ctx context.Context, target Space, creds Credentials) 
 	region := strings.TrimPrefix(location, "oss-")
 	if !regions[region] || "oss-"+region != target.RegionID {
 		return apperr.New(http.StatusBadRequest, 40000, "Bucket 实际地域与选择的地域不一致")
+	}
+	return nil
+}
+
+func (o realOSS) Validate(ctx context.Context, target Space, creds Credentials) error {
+	if err := o.CheckAccess(ctx, target, creds); err != nil {
+		return err
+	}
+	client, err := o.client(target.RegionID, creds)
+	if err != nil {
+		return storageFailure(err)
 	}
 	acl, err := client.GetBucketACL(target.BucketName)
 	if err != nil {
@@ -1092,10 +1112,26 @@ func (r repository) allSpaces(ctx context.Context) ([]Space, error) {
 	return rows, err
 }
 
+// spaceByID 读取空间但不加锁；需要与删除串行时使用 spaceByIDLocked。
 func (r repository) spaceByID(ctx context.Context, id int64) (Space, error) {
+	return r.spaceByIDLocked(ctx, id, "")
+}
+
+// spaceByIDLocked 可按锁强度读取空间。FOR SHARE 用于上传方在写入文件元数据前
+// 阻止并发删除空间；FOR UPDATE 用于删除方自身的串行化。
+func (r repository) spaceByIDLocked(ctx context.Context, id int64, strength string) (Space, error) {
 	var row Space
-	err := r.db.WithContext(ctx).Table("storage_space").Select("id", "bucket_name", "region_id", "access_domain", "created_at", "updated_at").Where("id = ?", id).Take(&row).Error
+	query := r.db.WithContext(ctx).Table("storage_space").Select("id", "bucket_name", "region_id", "access_domain", "created_at", "updated_at").Where("id = ?", id)
+	if strength != "" {
+		query = query.Clauses(clause.Locking{Strength: strength})
+	}
+	err := query.Take(&row).Error
 	return row, err
+}
+
+// spaceByIDShared 以 FOR SHARE 读取，供文件元数据写入前的目的地复核使用。
+func (r repository) spaceByIDShared(ctx context.Context, id int64) (Space, error) {
+	return r.spaceByIDLocked(ctx, id, "SHARE")
 }
 
 func (r repository) insertSpace(ctx context.Context, row *Space) error {
