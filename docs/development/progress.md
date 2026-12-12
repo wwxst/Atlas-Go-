@@ -84,4 +84,14 @@
 - 系统用户删除挂载 `DELETE /api/sys-user/sys-users/{id}`，ID 1 拒绝删除；删除提交后清理头像文件。
 - 存储集成测试使用独占空库、独立 Redis 实例和进程内 OSS 替身，覆盖本地/OSS 上传、公开读取与重定向、HEAD、替换与删除清理、ACL/地域/凭据校验、默认空间与引用空间删除保护、同步幂等、元数据失败清理。
 - Linux 实测：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage 数据库及全新 Redis 实例上 0 SKIP、0 FAIL。
-- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 Bucket。
+- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。
+
+## 阶段 F 前后端联调（本地实测）
+
+- 后端在 Linux 测试机以 release 模式、真实 PostgreSQL/Redis、独立上传目录启动；前端 `atlas-console` 通过 Vite 开发代理连接该实例，使用无头 Edge 走真实页面流程。
+- 登录：系统管理员登录成功，`/me` 与页面会话正常，未出现前端契约不匹配。
+- 系统用户：列表真实分页与状态展示正常；页面新建用户成功（`POST /sys-user/sys-users` 200）；详情、编辑、头像上传均通过真实 UI 完成，`POST /sys-user/sys-users/{id}/avatar` 返回 `/files/{id}`，页面 `<img src="/files/1">` 经代理读取为 `200 image/png`、字节一致。
+- 存储配置：页面读取 `storageType: local`；未配置 OSS 凭据与默认空间时切换 `aliyun` 被后端以真实业务错误拒绝，页面显示“存储空间不存在或尚未选择默认空间”，未伪装成功。
+- 普通用户：管理列表真实请求 `200`，空库显示“没有符合当前条件的用户”，无伪造数据。
+- 前端 `npm test` 29/29 通过，`npm run lint` 与 `npm run build` 通过。工作台仍使用前端本地模拟数据，符合 PRD 对模拟指标的限制，后端未新增伪造接口。
+- 未做真实 OSS 云端联调与生产切换演练；这两项仍需单独授权与凭据。
