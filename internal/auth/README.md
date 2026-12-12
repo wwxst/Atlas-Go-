@@ -11,7 +11,7 @@
 
 ## 管理端系统用户（D-02）
 
-`Handler.RegisterSystemManagement` 在系统用户鉴权组挂载 `GET/POST /api/sys-user/sys-users`、`PUT /api/sys-user/sys-users/{id}`、`PATCH /api/sys-user/sys-users/{id}/status` 和 `PATCH /api/sys-user/sys-users/{id}/password`。列表、创建和编辑只返回安全资料、数字 ID、数据库时间和在线标志；已有头像引用映射为 `/files/{id}`。删除、头像上传和文件访问尚未实现。
+`Handler.RegisterSystemManagement` 在系统用户鉴权组挂载 `GET/POST /api/sys-user/sys-users`、`PUT /api/sys-user/sys-users/{id}`、`PATCH /api/sys-user/sys-users/{id}/status`、`PATCH /api/sys-user/sys-users/{id}/password`、`POST /api/sys-user/sys-users/{id}/avatar` 和 `DELETE /api/sys-user/sys-users/{id}`。列表、创建和编辑只返回安全资料、数字 ID、数据库时间和在线标志；已有头像引用映射为 `/files/{id}`。头像上传写入 `storage.Service` 后更新引用，删除账号提交成功后清理头像文件；文件读取见 `internal/storage`。
 
 `systemManagementService` 负责写事务和 ID 1 停用保护。创建由 identity 分配 ID；用户名大小写不敏感唯一性由 PostgreSQL 保证。编辑只写用户名和昵称。创建和编辑回显前重读真实资料，在线读取失败回滚。密码使用 bcrypt；状态写入（含同状态提交）或重置密码原子递增 `auth_version`，旧 Access/Refresh 无法通过数据库校验，无需批量删除 Redis Session。
 
@@ -19,7 +19,7 @@
 
 ## 管理端普通用户（D-03）
 
-开发分支通过 `Handler.RegisterUserManagement` 在已要求系统用户身份的路由组挂载 `GET /api/sys-user/users`、`PUT /api/sys-user/users/{id}`，不挂载启停路由。参见[阶段 D 设计](../../docs/design/phase-d-management.md)中的启停兼容差异。
+`Handler.RegisterUserManagement` 在已要求系统用户身份的路由组挂载 `GET /api/sys-user/users`、`PUT /api/sys-user/users/{id}` 和 `PATCH /api/sys-user/users/{id}/status`。启停与凭据失效语义见[阶段 D 设计](../../docs/design/phase-d-management.md#d-03-启停与凭据失效)。
 
 管理 Handler 与独立的 `userManagementService` 复用既有 GORM Repository、联系方式规范化及 Redis 活动标记。列表只查安全字段、一次 MGET 查询活跃账号；停用账号离线。编辑在 Service 事务中完整替换昵称、手机号、邮箱，至少保留一种联系方式，不受渠道开关限制，不改密码、版本、状态或会话。冲突由 PostgreSQL 唯一约束兜底；写后重读真实资料和时间，在线查询失败则回滚。列表/编辑沿用字符串 ID、无时区后缀的 UTC 时间和既有包装。
 
