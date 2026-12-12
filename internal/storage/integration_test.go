@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -97,6 +98,17 @@ func (f *fakeOSS) Delete(target Space, _ Credentials, key string) error {
 	defer f.mu.Unlock()
 	delete(f.objects, target.BucketName+"/"+key)
 	return nil
+}
+
+// relocateBucket 模拟云端 Bucket 地域变化。
+func (f *fakeOSS) relocateBucket(name, region string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.buckets {
+		if f.buckets[i].BucketName == name {
+			f.buckets[i].RegionID = region
+		}
+	}
 }
 
 // removeBucket 模拟云端已不存在的 Bucket，用于隔离 ACL 拒绝场景与后续同步。
@@ -285,6 +297,38 @@ func TestStorageIntegration(t *testing.T) {
 	}
 	call.file(http.MethodGet, "/files/"+strconv.FormatInt(firstFileID, 10), 404)
 
+	// 物理删除失败必须保留元数据，不能伪装成已删除。
+	var beforeDeleteFailure struct {
+		Avatar *string `json:"avatar"`
+	}
+	call.upload(firstPath+"/avatar", "avatar.png", makePNG(t, 24, 24), 200, &beforeDeleteFailure)
+	blockedID := fileID(t, *beforeDeleteFailure.Avatar)
+	var blockedKey struct{ StorageKey string }
+	if err := db.WithContext(ctx).Table("storage_file").Select("storage_key").Where("id = ?", blockedID).Take(&blockedKey).Error; err != nil {
+		t.Fatal("读取待删除文件记录失败")
+	}
+	// 把物理文件替换成非空目录，使 os.Remove 返回非空错误而非“文件不存在”。
+	stalePath := filepath.Join(uploadRoot, filepath.FromSlash(blockedKey.StorageKey))
+	if err := os.Remove(stalePath); err != nil {
+		t.Fatal("移除测试头像文件失败")
+	}
+	if err := os.MkdirAll(filepath.Join(stalePath, "keep"), 0o700); err != nil {
+		t.Fatal("准备删除失败场景失败")
+	}
+	if err := service.Delete(ctx, blockedID); err == nil {
+		t.Fatal("物理删除失败必须返回错误")
+	}
+	var retained int64
+	if err := db.WithContext(ctx).Table("storage_file").Where("id = ?", blockedID).Count(&retained).Error; err != nil || retained != 1 {
+		t.Fatal("物理删除失败后元数据被错误删除")
+	}
+	if err := os.RemoveAll(stalePath); err != nil {
+		t.Fatal("清理删除失败场景失败")
+	}
+	if err := service.Delete(ctx, blockedID); err != nil {
+		t.Fatal("清理测试头像失败")
+	}
+
 	// 切换到 OSS：缺少凭据、非法方式、非法凭据都必须拒绝。
 	call.raw(http.MethodPut, "/api/sys-user/storage/settings", `{"storageType":"aliyun"}`, 400, 40000)
 	call.raw(http.MethodPut, "/api/sys-user/storage/settings", `{"storageType":"s3"}`, 400, 40000)
@@ -365,6 +409,27 @@ func TestStorageIntegration(t *testing.T) {
 	if _, headers := call.fileRaw(http.MethodGet, "/files/"+strconv.FormatInt(ossFileID, 10), 302); headers.Get("Location") != "https://files.example.com/"+ossRecord.StorageKey {
 		t.Fatal("自定义域名未用于重定向")
 	}
+	// OSS 写入失败时不留下文件记录或云端对象。
+	oss.failPut = true
+	call.upload(firstPath+"/avatar", "avatar.png", makePNG(t, 18, 18), 500, nil)
+	oss.failPut = false
+	var afterPutFailure int64
+	if err := db.WithContext(ctx).Table("storage_file").Count(&afterPutFailure).Error; err != nil || afterPutFailure != 1 {
+		t.Fatalf("OSS 写入失败后残留文件记录：%d", afterPutFailure)
+	}
+	if oss.objectCount() != 1 {
+		t.Fatalf("OSS 写入失败后残留对象：%d", oss.objectCount())
+	}
+	// 遗留数据中空间缺失时，公开入口仍按契约返回 404 而不是参数错误。
+	var orphan struct{ ID int64 }
+	if err := db.WithContext(ctx).Raw(`INSERT INTO storage_file (provider, space_id, storage_key, content_type, size_bytes) VALUES ('aliyun', 999999, 'avatars/orphan.png', 'image/png', 1) RETURNING id`).Scan(&orphan).Error; err != nil {
+		t.Fatal("准备孤儿文件测试数据失败")
+	}
+	call.file(http.MethodGet, "/files/"+strconv.FormatInt(orphan.ID, 10), 404)
+	if err := db.WithContext(ctx).Exec(`DELETE FROM storage_file WHERE id = ?`, orphan.ID).Error; err != nil {
+		t.Fatal("清理孤儿文件测试数据失败")
+	}
+
 	// 默认空间不能删除；仍有文件引用的非默认空间也不能删除。
 	call.raw(http.MethodDelete, "/api/sys-user/storage/spaces/"+strconv.FormatInt(space.ID, 10), "", 400, 40000)
 	if err := db.WithContext(ctx).Exec(`INSERT INTO storage_file (provider, space_id, storage_key, content_type, size_bytes) VALUES ('aliyun', ?, 'avatars/referenced.png', 'image/png', 1)`, other.ID).Error; err != nil {
@@ -387,6 +452,29 @@ func TestStorageIntegration(t *testing.T) {
 	if repeat.SyncedCount != 0 {
 		t.Fatalf("重复同步仍计数：%d", repeat.SyncedCount)
 	}
+	// 同步的地域更新：无引用空间随云端更新，已有引用的空间拒绝并保留原地域。
+	oss.relocateBucket("atlas-synced", "oss-cn-chengdu")
+	call.data(http.MethodPost, "/api/sys-user/storage/spaces/sync", "", 200, &repeat)
+	if repeat.SyncedCount != 1 {
+		t.Fatalf("无引用空间应同步新地域：%d", repeat.SyncedCount)
+	}
+	if err := db.WithContext(ctx).Exec(`INSERT INTO storage_file (provider, space_id, storage_key, content_type, size_bytes) SELECT 'aliyun', id, 'avatars/region.png', 'image/png', 1 FROM storage_space WHERE bucket_name = 'atlas-synced'`).Error; err != nil {
+		t.Fatal("准备地域冲突测试数据失败")
+	}
+	oss.relocateBucket("atlas-synced", "oss-cn-qingdao")
+	call.raw(http.MethodPost, "/api/sys-user/storage/spaces/sync", "", 400, 40000)
+	var keptRegion struct {
+		RegionID string
+	}
+	if err := db.WithContext(ctx).Table("storage_space").Select("region_id").Where("bucket_name = ?", "atlas-synced").Take(&keptRegion).Error; err != nil || keptRegion.RegionID != "oss-cn-chengdu" {
+		t.Fatalf("有引用的空间地域被改动：%q", keptRegion.RegionID)
+	}
+	if err := db.WithContext(ctx).Exec(`DELETE FROM storage_file WHERE storage_key = 'avatars/region.png'`).Error; err != nil {
+		t.Fatal("清理地域冲突测试数据失败")
+	}
+	// 恢复云端地域与绑定一致，避免后续凭据校验把所有已绑定空间一并验证时误报。
+	oss.relocateBucket("atlas-synced", "oss-cn-chengdu")
+
 	var page SpacePage
 	call.data(http.MethodGet, "/api/sys-user/storage/spaces?page=1&pageSize=15", "", 200, &page)
 	if page.Total != 3 || len(page.Records) != 3 {
@@ -394,6 +482,7 @@ func TestStorageIntegration(t *testing.T) {
 	}
 	call.raw(http.MethodGet, "/api/sys-user/storage/spaces?page=0", "", 400, 40000)
 	call.raw(http.MethodGet, "/api/sys-user/storage/spaces?pageSize=101", "", 400, 40000)
+	call.raw(http.MethodGet, "/api/sys-user/storage/spaces?page=9223372036854775807&pageSize=100", "", 400, 40000)
 	// 空绑定空间删除只影响 Atlas 记录。
 	oss.addBucket("atlas-empty", "oss-cn-shenzhen", "public-read")
 	var empty SpaceVO

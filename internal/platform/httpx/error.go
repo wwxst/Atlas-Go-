@@ -42,7 +42,8 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		if applicationError.Code > 0 {
 			code = applicationError.Code
 		}
-		if applicationError.Message != "" && (applicationError.Status < 500 || applicationError.Public) {
+		// 按实际发出的状态判断：非法 Status 已回落为 500，此时同样不能回显消息。
+		if applicationError.Message != "" && (status < 500 || applicationError.Public) {
 			message = applicationError.Message
 		}
 	}

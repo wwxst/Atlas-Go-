@@ -190,19 +190,20 @@ func pathID(c *gin.Context) (int64, error) {
 
 func pagination(values url.Values) (int, int, error) {
 	page, size := 1, 15
+	// 用 32 位上限解析，避免超大页码在 (page-1)*pageSize 时溢出后回落到第一页。
 	if raw := values.Get("page"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
+		parsed, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
 			return 0, 0, badRequest
 		}
-		page = parsed
+		page = int(parsed)
 	}
 	if raw := values.Get("pageSize"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
+		parsed, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
 			return 0, 0, badRequest
 		}
-		size = parsed
+		size = int(parsed)
 	}
 	if page < 1 || size < 1 || size > 100 {
 		return 0, 0, badRequest

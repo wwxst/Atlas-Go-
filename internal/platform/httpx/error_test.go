@@ -76,6 +76,26 @@ func TestWriteErrorUsesAtlasResponseContract(t *testing.T) {
 	}
 }
 
+func TestWriteErrorHidesMessageForInvalidStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := gin.New()
+	router.GET("/", func(c *gin.Context) {
+		// 非法状态码回落到 500 时，同样不能回显业务消息。
+		httpx.WriteError(c, logger, apperr.New(0, 40000, "内部细节不应暴露"))
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("期望状态码 500，实际 %d", response.Code)
+	}
+	if strings.Contains(response.Body.String(), "内部细节") {
+		t.Fatalf("非法状态码的错误不应回显消息：%s", response.Body.String())
+	}
+}
+
 func TestWriteErrorDoesNotExposeInternalError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -375,6 +375,18 @@ func (s *Service) SyncSpaces(ctx context.Context) (SyncVO, error) {
 				continue
 			}
 			if old.RegionID != bucket.RegionID {
+				// 与上传方的 FOR SHARE 串行，避免统计到 0 引用后又插入新文件，
+				// 把旧地域下写入的对象指向新地域。
+				locked, err := r.spaceByIDLocked(ctx, old.ID, "UPDATE")
+				if err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						continue
+					}
+					return err
+				}
+				if locked.RegionID == bucket.RegionID {
+					continue
+				}
 				count, err := r.countFilesBySpace(ctx, old.ID)
 				if err != nil {
 					return err
@@ -619,8 +631,12 @@ func (s *Service) Content(ctx context.Context, id int64) (fileRecord, string, er
 		}
 		return file, path, nil
 	}
-	target, err := s.requireSpace(ctx, *file.SpaceID)
+	// 公开文件入口对孤儿空间同样返回 404，不把内部配置问题当成参数错误。
+	target, err := (repository{db: s.db}).spaceByID(ctx, *file.SpaceID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fileRecord{}, "", notFound
+		}
 		return fileRecord{}, "", err
 	}
 	origin := "https://" + target.BucketName + "." + target.RegionID + ".aliyuncs.com"

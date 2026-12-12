@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -227,6 +228,21 @@ func TestInspectAvatarRejectsCorruptBody(t *testing.T) {
 	}
 	if _, _, err := inspectAvatar(multipartFile(t, "corrupt.png", corrupt)); err == nil {
 		t.Fatal("损坏的图片数据未被拒绝")
+	}
+}
+
+// 超大页码必须在解析阶段被拒绝，不能溢出后回落到第一页。
+func TestPaginationRejectsOverflowingPage(t *testing.T) {
+	values := url.Values{}
+	values.Set("page", "9223372036854775807")
+	values.Set("pageSize", "100")
+	if _, _, err := pagination(values); err == nil {
+		t.Fatal("超出 int32 的页码未被拒绝")
+	}
+	values.Set("page", "1")
+	values.Set("pageSize", "100")
+	if page, size, err := pagination(values); err != nil || page != 1 || size != 100 {
+		t.Fatalf("合法分页被拒绝：%d %d %v", page, size, err)
 	}
 }
 

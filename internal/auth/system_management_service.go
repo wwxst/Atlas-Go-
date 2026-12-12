@@ -169,8 +169,7 @@ func (s systemManagementService) uploadAvatar(ctx context.Context, id int64, fil
 	if s.avatars == nil {
 		return managedSystemView{}, apperr.New(http.StatusInternalServerError, 50000, "文件存储未配置")
 	}
-	row, err := s.accounts.managedSystemByID(ctx, id)
-	if err != nil {
+	if _, err := s.accounts.managedSystemByID(ctx, id); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return managedSystemView{}, managedSystemNotFound
 		}
@@ -180,8 +179,9 @@ func (s systemManagementService) uploadAvatar(ctx context.Context, id int64, fil
 	if err != nil {
 		return managedSystemView{}, err
 	}
-	previous := row.AvatarFileID
+	// 事务内锁定读取最新引用；事务外这次读取只用于确认账号存在。
 	var view managedSystemView
+	var previous *int64
 	err = s.accounts.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		r := repository{db: tx}
 		current, err := r.managedSystemByIDLocked(ctx, id, true)
