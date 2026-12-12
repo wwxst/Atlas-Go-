@@ -42,7 +42,7 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		if applicationError.Code > 0 {
 			code = applicationError.Code
 		}
-		if applicationError.Message != "" && status < 500 {
+		if applicationError.Message != "" && (applicationError.Status < 500 || applicationError.Public) {
 			message = applicationError.Message
 		}
 	}

@@ -20,6 +20,12 @@ type Config struct {
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Logging  LoggingConfig  `mapstructure:"logging"`
 	Auth     AuthConfig     `mapstructure:"auth"`
+	Storage  StorageConfig  `mapstructure:"storage"`
+}
+
+// StorageConfig 保存文件存储的运行参数。上传目录属于部署配置，不写入数据库。
+type StorageConfig struct {
+	UploadDir string `mapstructure:"upload_dir"`
 }
 
 // AuthConfig 保留旧 JWT 生命周期、登录保护上限和可显式配置的可信代理。
@@ -177,6 +183,10 @@ func (c Config) Validate() error {
 		return errors.New("雪花 ID 节点编号须在 0 到 31 之间")
 	}
 
+	if strings.TrimSpace(c.Storage.UploadDir) == "" {
+		return errors.New("storage.upload_dir 不能为空，请设置 ATLAS_STORAGE_UPLOAD_DIR")
+	}
+
 	switch strings.ToLower(c.Logging.Level) {
 	case "debug", "info", "warn", "error":
 	default:
@@ -225,6 +235,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.trusted_proxies", []string{})
 	v.SetDefault("auth.datacenter_id", 0)
 	v.SetDefault("auth.worker_id", 0)
+
+	v.SetDefault("storage.upload_dir", "")
 
 	v.SetDefault("logging.level", "info")
 	v.SetDefault("logging.format", "json")

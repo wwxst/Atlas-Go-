@@ -98,18 +98,26 @@ jobs:
           export GOOSE_DBSTRING="postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_settings_test?sslmode=disable"
           docker run --rm --network host --entrypoint /goose -e GOOSE_DBSTRING \
             atlas-api:ci -env=none -dir=migrations -table=public.goose_db_version postgres up
+      - name: Prepare isolated storage database
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U atlas atlas_storage_test
+          export GOOSE_DBSTRING="postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_storage_test?sslmode=disable"
+          docker run --rm --network host --entrypoint /goose -e GOOSE_DBSTRING \
+            atlas-api:ci -env=none -dir=migrations -table=public.goose_db_version postgres up
       - name: Run race tests with PostgreSQL and Redis integration evidence
-        # 两组测试均使用本任务新建的独占库，避免各包并发修改认证配置和测试账号。
+        # 各组测试均使用本任务新建的独占库，避免各包并发修改认证配置、账号和文件记录。
         env:
           ATLAS_TEST_AUTH_DATABASE_URL: ${{ env.ATLAS_TEST_DATABASE_URL }}
           ATLAS_TEST_SETTINGS_DATABASE_URL: postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_settings_test?sslmode=disable
+          ATLAS_TEST_STORAGE_DATABASE_URL: postgres://atlas:ci_only_password@127.0.0.1:5432/atlas_storage_test?sslmode=disable
         run: go test -race -count=1 -v ./...
       - name: Smoke test container startup, readiness, and graceful shutdown
         run: |
           set -euo pipefail
           export ATLAS_AUTH_SECRET="$(openssl rand -base64 32)"
-          container_id="$(docker run -d --network host \
+          container_id="$(docker run -d --network host --tmpfs /uploads:rw,mode=1777 \
             -e ATLAS_AUTH_SECRET \
+            -e ATLAS_STORAGE_UPLOAD_DIR="/uploads" \
             -e ATLAS_DATABASE_URL="$ATLAS_TEST_DATABASE_URL" \
             -e ATLAS_REDIS_ADDR="$ATLAS_TEST_REDIS_ADDR" \
             -e ATLAS_SERVER_ADDRESS=":18080" \

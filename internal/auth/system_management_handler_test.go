@@ -15,7 +15,7 @@ import (
 func TestManagedSystemInputBoundary(t *testing.T) {
 	router := gin.New()
 	h := Handler{service: &Service{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	h.RegisterSystemManagement(router.Group("/api/sys-user"))
+	h.RegisterSystemManagement(router.Group("/api/sys-user"), nil)
 	const path = "/api/sys-user/sys-users"
 	call := func(method, target, body string) {
 		t.Helper()

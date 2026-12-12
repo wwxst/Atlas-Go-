@@ -163,14 +163,20 @@ func snapshotRegistrationCache(t *testing.T, ctx context.Context, cache *redis.C
 	scan := func(pattern string) map[string]struct{} {
 		t.Helper()
 		keys := make(map[string]struct{})
-		iter := cache.Scan(ctx, 0, pattern, 100).Iterator()
-		for iter.Next(ctx) {
-			keys[iter.Val()] = struct{}{}
+		var cursor uint64
+		for {
+			batch, next, err := cache.Scan(ctx, cursor, pattern, 100).Result()
+			if err != nil {
+				t.Fatal("扫描独占 Redis 中的注册状态失败")
+			}
+			for _, key := range batch {
+				keys[key] = struct{}{}
+			}
+			cursor = next
+			if cursor == 0 {
+				return keys
+			}
 		}
-		if err := iter.Err(); err != nil {
-			t.Fatal("扫描独占 Redis 中的注册状态失败")
-		}
-		return keys
 	}
 	return registrationCacheSnapshot{scan(sessionKey(User, "*")), scan("auth:presence:" + string(User) + ":*")}
 }

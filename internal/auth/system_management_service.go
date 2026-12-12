@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 
@@ -11,10 +13,18 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/apperr"
 )
 
+// avatarStore 是头像文件生命周期的最小边界；认证模块不直接依赖具体存储实现。
+type avatarStore interface {
+	StoreAvatar(context.Context, *multipart.FileHeader) (int64, error)
+	Delete(context.Context, int64) error
+}
+
 // systemManagementService 负责管理端系统用户用例；认证仍由既有 Session 和版本校验负责。
 type systemManagementService struct {
 	accounts repository
 	sessions sessionStore
+	avatars  avatarStore
+	logger   *slog.Logger
 }
 
 type managedSystemView struct {
@@ -151,4 +161,107 @@ func (s systemManagementService) updateAndRevoke(ctx context.Context, id int64, 
 		return managedSystemNotFound
 	}
 	return nil
+}
+
+// uploadAvatar 先写入新文件，引用提交成功后才清理旧头像。
+// 引用事务失败时清理新文件；清理失败不覆盖最初的业务失败原因。
+func (s systemManagementService) uploadAvatar(ctx context.Context, id int64, file *multipart.FileHeader) (managedSystemView, error) {
+	if s.avatars == nil {
+		return managedSystemView{}, apperr.New(http.StatusInternalServerError, 50000, "文件存储未配置")
+	}
+	row, err := s.accounts.managedSystemByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return managedSystemView{}, managedSystemNotFound
+		}
+		return managedSystemView{}, err
+	}
+	newID, err := s.avatars.StoreAvatar(ctx, file)
+	if err != nil {
+		return managedSystemView{}, err
+	}
+	previous := row.AvatarFileID
+	var view managedSystemView
+	err = s.accounts.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		r := repository{db: tx}
+		current, err := r.managedSystemByIDLocked(ctx, id, true)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return managedSystemNotFound
+			}
+			return err
+		}
+		previous = current.AvatarFileID
+		if updated, err := r.updateManagedSystem(ctx, id, map[string]any{"avatar_file_id": newID}, false); err != nil || !updated {
+			if err != nil {
+				return dep("写入系统用户头像引用失败", err)
+			}
+			return managedSystemNotFound
+		}
+		saved, err := r.managedSystemByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		var online bool
+		if saved.Status == 1 {
+			online, err = s.sessions.isOnline(ctx, System, saved.ID)
+			if err != nil {
+				return err
+			}
+		}
+		view = saved.view(online)
+		return nil
+	})
+	if err != nil {
+		s.deleteQuietly(ctx, newID)
+		return managedSystemView{}, dep("提交系统用户头像事务失败", err)
+	}
+	if previous != nil && *previous != newID {
+		s.deleteQuietly(ctx, *previous)
+	}
+	return view, nil
+}
+
+// delete 删除账号后清理头像文件；初始超级管理员 ID 1 不允许删除。
+func (s systemManagementService) delete(ctx context.Context, id int64) error {
+	if id == 1 {
+		return apperr.New(http.StatusBadRequest, 40000, "不能删除初始超级管理员")
+	}
+	var avatarID *int64
+	err := s.accounts.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		r := repository{db: tx}
+		current, err := r.managedSystemByIDLocked(ctx, id, true)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return managedSystemNotFound
+			}
+			return err
+		}
+		avatarID = current.AvatarFileID
+		deleted, err := r.deleteManagedSystem(ctx, id)
+		if err != nil {
+			return dep("删除系统用户失败", err)
+		}
+		if !deleted {
+			return managedSystemNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return dep("删除系统用户事务失败", err)
+	}
+	if avatarID != nil {
+		s.deleteQuietly(ctx, *avatarID)
+	}
+	return nil
+}
+
+// deleteQuietly 只记录清理失败；文件仍可由存储模块按记录继续排查。
+func (s systemManagementService) deleteQuietly(ctx context.Context, id int64) {
+	if s.avatars == nil || id == 0 {
+		return
+	}
+	if err := s.avatars.Delete(ctx, id); err != nil {
+		s.logger.Warn("清理系统用户头像文件失败", "file_id", id, "error", err)
+	}
 }

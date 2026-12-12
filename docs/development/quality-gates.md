@@ -11,7 +11,7 @@
 
 ## 真实依赖测试
 
-使用可丢弃、独占的 PostgreSQL 17 数据库及 Redis 7 实例、合成凭据与数据，不指向共享或生产服务。数据库测试使用 `ATLAS_TEST_DATABASE_URL`；认证包使用 `ATLAS_TEST_AUTH_DATABASE_URL`；设置包使用另一空库 `ATLAS_TEST_SETTINGS_DATABASE_URL`，防止并行修改同一份账号和配置。认证与设置库先执行 Goose 迁移；Redis 地址通过 `ATLAS_TEST_REDIS_ADDR` 传入。具体初始化命令以 CI 和[迁移说明](../../migrations/README.md)为准。
+使用可丢弃、独占的 PostgreSQL 17 数据库及 Redis 7 实例、合成凭据与数据，不指向共享或生产服务。数据库测试使用 `ATLAS_TEST_DATABASE_URL`；认证包使用 `ATLAS_TEST_AUTH_DATABASE_URL`；设置包使用 `ATLAS_TEST_SETTINGS_DATABASE_URL`；存储包使用 `ATLAS_TEST_STORAGE_DATABASE_URL`，防止并行修改同一份账号、配置和文件记录。各库先执行 Goose 迁移；Redis 地址通过 `ATLAS_TEST_REDIS_ADDR` 传入。存储集成测试不访问真实 OSS，使用进程内受控替身验证业务规则；真实云端验收需另行提供最小权限测试凭据。具体初始化命令以 CI 和[迁移说明](../../migrations/README.md)为准。
 
 | 改动 | Atlas 验收重点 |
 | --- | --- |

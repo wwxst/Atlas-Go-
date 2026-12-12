@@ -76,3 +76,12 @@
 - 普通用户启停随 `TestChannelsIntegration` 在独占 settings 库和独立 Redis 实例上 PASS：停用/重复写/启用均推进版本，旧 Access/Refresh 不恢复，新登录与刷新成功。
 - 全量 `go test -race -count=1 -v ./...` 在新建独占 auth/settings 数据库和独立 Redis 6380 上实际通过：0 SKIP、0 FAIL；`TestSystemAuthIntegration`、`TestUserAuthIntegration`、`TestChannelsIntegration`、PostgreSQL/Redis 连接用例和响应丢失夹具均实际 PASS。此前一次重跑因复用已污染 Redis DB 导致 settings 失败；改用全新 Redis 实例后通过，代码未改动。
 - GitHub Actions 对当前集成分支的 CI 尚未执行；本地 Linux 实测不能替代最终合并门禁。
+
+## 阶段 E 文件存储与头像（feat/phase-e-storage）
+
+- 新增 `internal/storage`：本地与阿里云 OSS 头像存储、公开 `GET/HEAD /files/{id}`、`/api/sys-user/storage` 空间管理、系统用户头像上传和删除联动。本地根目录由 `ATLAS_STORAGE_UPLOAD_DIR`/`storage.upload_dir` 指定，不写入数据库；OSS Secret 复用部署密钥 AES-GCM 加密，查询只返回 `configured`。
+- 头像以完整解码确认 JPEG/PNG/WEBP 真实内容，限制 2MB 与 1600 万像素；新文件写入成功后才提交元数据，引用提交成功后才清理旧头像；物理删除失败保留元数据并记录告警。
+- 系统用户删除挂载 `DELETE /api/sys-user/sys-users/{id}`，ID 1 拒绝删除；删除提交后清理头像文件。
+- 存储集成测试使用独占空库、独立 Redis 实例和进程内 OSS 替身，覆盖本地/OSS 上传、公开读取与重定向、HEAD、替换与删除清理、ACL/地域/凭据校验、默认空间与引用空间删除保护、同步幂等、元数据失败清理。
+- Linux 实测：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage 数据库及全新 Redis 实例上 0 SKIP、0 FAIL。
+- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 Bucket。

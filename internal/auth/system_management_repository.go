@@ -56,9 +56,23 @@ func (r repository) pageManagedSystems(ctx context.Context, query accountListQue
 }
 
 func (r repository) managedSystemByID(ctx context.Context, id int64) (managedSystem, error) {
+	return r.managedSystemByIDLocked(ctx, id, false)
+}
+
+func (r repository) managedSystemByIDLocked(ctx context.Context, id int64, lock bool) (managedSystem, error) {
 	var row managedSystem
-	err := r.db.WithContext(ctx).Table("sys_user").Select(managedSystemColumns).Where("id = ?", id).Take(&row).Error
+	query := r.db.WithContext(ctx).Table("sys_user").Select(managedSystemColumns).Where("id = ?", id)
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := query.Take(&row).Error
 	return row, dep("读取已保存的系统用户资料失败", err)
+}
+
+// deleteManagedSystem 只删除账号行；头像文件由用例在提交成功后单独清理。
+func (r repository) deleteManagedSystem(ctx context.Context, id int64) (bool, error) {
+	result := r.db.WithContext(ctx).Table("sys_user").Where("id = ?", id).Delete(&managedSystem{})
+	return result.RowsAffected == 1, result.Error
 }
 
 var errManagedUsernameConflict = errors.New("系统用户名唯一索引冲突")

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,14 +18,16 @@ type systemManagementHandler struct {
 	logger  *slog.Logger
 }
 
-// RegisterSystemManagement 只挂载现有系统用户鉴权组；删除和头像留待真实存储生命周期实现。
-func (h *Handler) RegisterSystemManagement(group *gin.RouterGroup) {
-	management := systemManagementHandler{service: systemManagementService{accounts: h.service.accounts, sessions: h.service.sessions}, logger: h.logger}
+// RegisterSystemManagement 挂载系统用户管理。头像上传和删除通过已注入的文件存储实现真实生命周期。
+func (h *Handler) RegisterSystemManagement(group *gin.RouterGroup, avatars avatarStore) {
+	management := systemManagementHandler{service: systemManagementService{accounts: h.service.accounts, sessions: h.service.sessions, avatars: avatars, logger: h.logger}, logger: h.logger}
 	group.GET("/sys-users", management.page)
 	group.POST("/sys-users", management.create)
 	group.PUT("/sys-users/:id", management.edit)
 	group.PATCH("/sys-users/:id/status", management.changeStatus)
 	group.PATCH("/sys-users/:id/password", management.resetPassword)
+	group.POST("/sys-users/:id/avatar", management.uploadAvatar)
+	group.DELETE("/sys-users/:id", management.delete)
 }
 
 func (h systemManagementHandler) page(c *gin.Context) {
@@ -128,6 +131,32 @@ func (h systemManagementHandler) resetPassword(c *gin.Context) {
 		return
 	}
 	h.respond(c, nil, h.service.resetPassword(c.Request.Context(), id, request.Password))
+}
+
+func (h systemManagementHandler) uploadAvatar(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		httpx.WriteError(c, h.logger, badRequest)
+		return
+	}
+	// 2MB 图片加上 multipart 边界仍远小于 3MB；限制总请求体，避免无界落盘。
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 3<<20)
+	file, err := c.FormFile("file")
+	if err != nil {
+		httpx.WriteError(c, h.logger, badRequest)
+		return
+	}
+	result, err := h.service.uploadAvatar(c.Request.Context(), id, file)
+	h.respond(c, result, err)
+}
+
+func (h systemManagementHandler) delete(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		httpx.WriteError(c, h.logger, badRequest)
+		return
+	}
+	h.respond(c, nil, h.service.delete(c.Request.Context(), id))
 }
 
 func (h systemManagementHandler) respond(c *gin.Context, result any, err error) {

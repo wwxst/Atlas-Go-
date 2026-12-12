@@ -23,6 +23,7 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/apperr"
 	"github.com/wwxst/Atlas-Go-/internal/platform/cache"
 	"github.com/wwxst/Atlas-Go-/internal/platform/database"
+	"github.com/wwxst/Atlas-Go-/internal/storage"
 )
 
 // TestChannelsIntegration 仅使用 CI 专用迁移库及 Redis，实际验证权限、HTTP、行锁与回滚。
@@ -84,7 +85,13 @@ func TestChannelsIntegration(t *testing.T) {
 	RegisterProviders(systemGroup, NewProviderService(db, cfg.CredentialKey), logger)
 	RegisterTemplates(systemGroup, NewTemplateService(db), logger)
 	authHandler.RegisterUserManagement(systemGroup)
-	authHandler.RegisterSystemManagement(systemGroup)
+	storageService, err := storage.NewService(db, t.TempDir(), providerTestKey, logger)
+	if err != nil {
+		t.Fatal("准备测试文件存储失败")
+	}
+	authHandler.RegisterSystemManagement(systemGroup, storageService)
+	storage.Register(systemGroup, storageService, logger)
+	storage.RegisterPublic(router, storageService, logger)
 	call := func(method, path, token, body string, status, code int) json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewBufferString(body))

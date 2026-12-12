@@ -18,6 +18,7 @@ import (
 	"github.com/wwxst/Atlas-Go-/internal/platform/httpserver"
 	"github.com/wwxst/Atlas-Go-/internal/platform/logging"
 	"github.com/wwxst/Atlas-Go-/internal/settings"
+	"github.com/wwxst/Atlas-Go-/internal/storage"
 )
 
 // App 持有应用运行期间使用的资源。资源的创建和关闭都在这里集中管理。
@@ -60,13 +61,21 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		application.Close()
 		return nil, fmt.Errorf("配置可信代理失败：%w", err)
 	}
+	storageService, err := storage.NewService(db, cfg.Storage.UploadDir, cfg.Auth.CredentialKey, logger)
+	if err != nil {
+		application := App{DB: db, Redis: redisClient, Logger: logger}
+		application.Close()
+		return nil, fmt.Errorf("初始化文件存储失败：%w", err)
+	}
 	authHandler := auth.Register(router, auth.NewService(db, redisClient, cfg.Auth, key, logger), logger)
 	systemGroup := router.Group("/api/sys-user", authHandler.Require(auth.System))
 	authHandler.RegisterUserManagement(systemGroup)
-	authHandler.RegisterSystemManagement(systemGroup)
+	authHandler.RegisterSystemManagement(systemGroup, storageService)
 	settings.Register(systemGroup, settings.NewService(db), logger)
 	settings.RegisterProviders(systemGroup, settings.NewProviderService(db, cfg.Auth.CredentialKey), logger)
 	settings.RegisterTemplates(systemGroup, settings.NewTemplateService(db), logger)
+	storage.Register(systemGroup, storageService, logger)
+	storage.RegisterPublic(router, storageService, logger)
 	httpServer := &http.Server{
 		Addr:              cfg.Server.Address,
 		Handler:           router,

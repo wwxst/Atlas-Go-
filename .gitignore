@@ -26,3 +26,7 @@ Thumbs.db
 /tmp/
 /temp/
 *.log
+
+# Local uploaded files
+/uploads/*
+!/uploads/.gitkeep

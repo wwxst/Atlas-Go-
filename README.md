@@ -75,6 +75,8 @@ make migrate-up
 export ATLAS_REDIS_ADDR='127.0.0.1:6379'
 # 密钥由部署环境注入；仅对本地隔离开发环境可临时生成：
 export ATLAS_AUTH_SECRET="$(openssl rand -base64 32)"
+# 头像等本地文件目录；也可在 configs/config.yaml 的 storage.upload_dir 设置。
+export ATLAS_STORAGE_UPLOAD_DIR='./uploads'
 make run
 ~~~
 

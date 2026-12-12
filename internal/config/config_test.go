@@ -28,6 +28,7 @@ func validConfig() Config {
 		},
 		Redis:   RedisConfig{Addr: "127.0.0.1:6379", PoolSize: 10, DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second},
 		Auth:    AuthConfig{Secret: testSecret(), Issuer: "web-project", AccessTTL: time.Minute, RefreshTTL: time.Hour, RateWindow: time.Minute, MaxConcurrent: 8, MaxByIP: 60, MaxByAccount: 20},
+		Storage: StorageConfig{UploadDir: filepath.Join(os.TempDir(), "atlas-upload-test")},
 		Logging: LoggingConfig{Level: "info", Format: "json"},
 	}
 }
@@ -120,6 +121,7 @@ func TestLoadEnvironmentOverridesConfigFile(t *testing.T) {
 	t.Setenv("ATLAS_DATABASE_URL", "postgres://env-user:env-pass@localhost:5432/env_db?sslmode=disable")
 	t.Setenv("ATLAS_REDIS_ADDR", "127.0.0.1:6379")
 	t.Setenv("ATLAS_AUTH_SECRET", testSecret())
+	t.Setenv("ATLAS_STORAGE_UPLOAD_DIR", t.TempDir())
 
 	cfg, err := Load()
 	if err != nil {
