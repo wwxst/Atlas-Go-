@@ -92,6 +92,7 @@
 - [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 汇总阶段 D 全部分支与阶段 E 存储，最终提交 `c728697` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48925853092) 全部成功：格式、vet、构建、Docker 镜像、镜像内 Goose、空库与 Flyway V3 接管、race 测试、容器冒烟及 golangci-lint 均通过。
 - [任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48925853092/job/150476030856) 确认 86 个用例实际 PASS、0 SKIP，包含 `TestSystemAuthIntegration`、`TestUserAuthIntegration`（含三个注册故障叶子）、`TestChannelsIntegration`、`TestStorageIntegration`、PostgreSQL/Redis 连接用例；auth 15.5s、settings 16.8s、storage 5.3s。
 - 阶段 D 各切片此前已分别在 PR #5–#9 通过完整 CI 与独立审查；本次合并按 PR #10 的最终提交重新验收。
+- 修正提交 `d5cce39` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48928933686) 全部成功；[任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48928933686/job/150486143299) 确认 86 个用例 PASS、0 SKIP，`TestStorageIntegration` 6.1s、`TestChannelsIntegration` 23.1s、`TestUserAuthIntegration` 9.3s、`TestSystemAuthIntegration` 10.0s 均实际执行，格式、vet、构建、Docker、迁移接管、race、容器冒烟与 lint 全绿。
 
 ## 阶段 F 前后端联调（本地实测）
 
