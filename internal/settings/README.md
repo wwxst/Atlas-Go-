@@ -1,6 +1,6 @@
 # 系统设置
 
-当前实现以下管理接口，均为既有前端契约；合并见 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10)：
+当前实现以下管理接口，均为既有前端契约；集中在 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 待合并：
 
 | 接口 | 职责 |
 | --- | --- |
@@ -11,7 +11,7 @@
 | `GET/PUT /api/sys-user/login-providers/email` | SMTP 邮件配置 |
 | `GET/POST /api/sys-user/sms-templates`、`PUT/DELETE .../{id}` | 本地短信模板分页、登记、完整编辑和删除（D-05） |
 
-D-01/D-04/D-05 已通过各自代码门禁并随 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 交付，见[开发进度](../../docs/development/progress.md)。不实现消息通知 API 或短信营销投递。
+D-01/D-04/D-05 已通过各自代码门禁，随 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 待合并，见[开发进度](../../docs/development/progress.md)。不实现消息通知 API 或短信营销投递。
 
 ## 职责与依赖
 
