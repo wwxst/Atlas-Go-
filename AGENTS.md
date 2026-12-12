@@ -1,98 +1,25 @@
-# Atlas Go 后端开发规则
+# Atlas Go 后端开发入口
 
-本文件是本仓库的开发入口。开发者和 AI Agent 在修改代码、配置、数据库或文档前，必须先阅读本文件及对应专题文档。
+本仓库维护 Atlas Go 后端。[atlas-console](https://github.com/wwxst/atlas-console) 是 React 管理端；其中 `backend/` 的 Java 服务仅作迁移和现有行为参考。
 
-## 1. 必读文档
+## 研发方法
 
-- [README.md](README.md)：项目定位、技术栈和当前状态。
-- [文档索引](docs/README.md)：全部规范、需求和设计文档入口。
-- [第一阶段需求范围](docs/requirements/v1-scope.md)：决定当前做什么、不做什么。
-- [第一阶段产品需求文档](docs/requirements/backend-v1-prd.md)：第一阶段功能、业务规则和验收标准。
-- [Go 开发规范](docs/development/go-standards.md)：代码组织、错误处理、并发、数据库和安全要求。
-- [质量门禁](docs/development/quality-gates.md)：修改后的检查、测试和交付标准。
-- [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立 Review、CI 和人工发布审批。
-- [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。
-- [前端接口兼容基线](docs/api/frontend-compatibility.md)：现有前端依赖的 API 契约。
-- [数据库迁移策略](docs/database/migration-strategy.md)：PostgreSQL、Goose 和历史 schema 迁移要求。
-- [Java 到 Go 迁移方案](docs/migration/java-to-go.md)：迁移顺序、数据保护和切换约束。
+Pstack 是本项目唯一的通用软件研发方法论。使用原版技能包，按任务复杂度选择相关技能与 Playbook；不机械加载全部技能，不叠加 Atlas 自有流程、拆分规则、评审或 PR 流程，不为形式创建文档。以下文档只定义 Atlas 的业务、技术和交付边界。
 
-## 2. 规则优先级
+## 按改动范围查阅
 
-发生冲突时按以下顺序处理：
+| 改动 | 项目依据 |
+| --- | --- |
+| 功能、产品规则与验收 | [第一阶段范围](docs/requirements/v1-scope.md)、[PRD](docs/requirements/backend-v1-prd.md)、[存储需求](docs/requirements/storage.md) |
+| 架构、实现与运行配置 | [README](README.md)、[总体架构](docs/architecture/overview.md)、[Go 开发规范](docs/development/go-standards.md) |
+| API、认证与权限 | [前端兼容契约](docs/api/frontend-compatibility.md)、[认证与会话安全](docs/security/authentication.md) |
+| 数据库、迁移与切换 | [数据库迁移策略](docs/database/migration-strategy.md)、[Java 到 Go 迁移方案](docs/migration/java-to-go.md) |
+| 测试与发布 | [测试与验收](docs/development/quality-gates.md)、[生产发布边界](docs/development/release.md) |
 
-1. 用户在当前任务中的明确要求。
-2. 当前已确认的业务需求、API 契约和数据库结构。
-3. 已存在且仍被调用的代码行为及自动化测试。
-4. 本仓库 Go 开发规范。
-5. 通用技术偏好。
+其他资料见[文档索引](docs/README.md)。
 
-文档、代码、前端调用和数据库定义不一致时，先查明真实行为和影响范围，再提出修正；不能为了实现方便自行改变对外契约。
+## Atlas 约束
 
-## 3. 项目边界
-
-- 本仓库是 Atlas Go 后端的唯一主仓库。
-- 管理端前端位于 https://github.com/wwxst/atlas-console。
-- 现有 Java 后端位于 atlas-console/backend/，是迁移参考和当前接口行为来源，不是 Go 代码的存放位置。
-- 第一阶段采用单体应用和模块化分层，不拆微服务。
-- 不擅自引入多租户、动态 RBAC、组织架构、审批流、复杂消息队列或社交媒体业务。
-- Go 服务尚未实现的能力必须标记为计划或待实现，不能写成已支持。
-
-## 4. AI 辅助研发流程
-
-- 非简单任务必须先阅读 [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)，按风险决定是否需要独立需求、设计和任务文档。
-- 默认采用一个主开发 Agent 加一个独立只读审查会话；只有任务边界和文件所有权明确时才并行多个开发 Agent。
-- 需求、架构、数据库、安全、权限、合并和生产发布等重大决策由人确认；AI 不得根据聊天上下文猜测未确认的业务规则。
-- 测试、Lint、构建和 CI 结果必须来自实际执行；模型自我判断不能作为通过证据。
-- 本流程约束 AI 参与研发的方式，不代表运行时必须引入 LangGraph 或多 Agent 框架。
-
-## 5. 修改原则
-
-- 先阅读目标代码、直接调用方、接口契约、数据结构、配置和相关测试。
-- 实现满足当前需求的最小正确方案，不为假想需求添加框架、抽象、兼容层、缓存、锁或重试。
-- 保持修改范围集中，不顺手重构无关模块。
-- 保留用户已有修改，不通过 reset、覆盖或批量格式化清除无关工作。
-- 外部输入在 HTTP、配置、文件等可信边界校验；内部代码依赖已建立的契约，不逐层重复同一校验。
-- 账号状态、资源归属、权限、唯一性和事务约束各司其职，不能当成重复校验删除。
-- 失败必须真实反映为错误，不能吞错或返回伪成功。
-- 接口、配置、数据库或运行方式变化时，同步更新对应事实文档和测试。
-
-## 6. AI 编码可读性与工程边界
-
-- 所有业务代码必须有清晰、准确的中文注释；注释解释业务目的、约束和原因，不逐行复述代码。
-- 复杂函数必须说明业务目的、关键参数、返回结果及特殊规则；关键业务判断必须解释为什么这样处理。
-- 每个实际存在的业务模块必须有自己的 README.md，说明模块职责、入口、依赖关系、数据/API 边界和测试方式；不为尚不存在的模块创建空 README。
-- 数据库表、重要字段及复杂 SQL 必须有注释；数据库注释通过迁移维护，不能只写在 Go 结构体上。
-- 生成代码必须标明生成器、版本、源文件和生成命令；AI 不得手动修改生成文件，必须修改源文件后重新生成。当前默认不使用 sqlc，未经 ADR 和人工批准不得引入。
-- 禁止为了复用建立复杂通用框架、为所有结构体机械定义接口、使用大量反射或动态注册、隐藏 Service 事务、建立万能 Service，或不断叠加历史兼容补丁。
-- SQL 源文件必须保留在仓库；数据库结构变更使用 Goose SQL 迁移，复杂且稳定的查询可按需保留为独立 SQL 源文件，不把大段 SQL 隐藏在难以维护的字符串拼接中。
-
-## 7. Go 与数据库硬性约束
-
-- Go 代码必须通过 gofmt。
-- HTTP Handler 不直接操作数据库，不承载完整业务流程。
-- Service 承担业务规则和事务边界；Repository 负责持久化。
-- context.Context 必须沿请求和 I/O 调用链传递。
-- 错误使用 errors.Is / errors.As 判断，跨层包装使用 %w 保留原因。
-- PostgreSQL 17 是唯一主数据库。
-- GORM 是默认且唯一的业务 ORM；`gorm.io/driver/postgres` 内部使用 pgx 属于正常间接依赖，不代表项目同时采用 pgx + sqlc。
-- 禁止未经 ADR 和人工批准引入 sqlc、另一套 Repository 框架或第二套数据库访问体系。
-- 数据库结构只通过 Goose 版本迁移管理；迁移 SQL 必须保留在源码仓库。
-- GORM 事务必须在 Service 业务用例边界显式可见，不得藏在 Repository 或通用框架内部。
-- 禁止在生产启动流程中使用 GORM AutoMigrate。
-- 已发布迁移不可修改，后续只新增迁移。
-- Redis 会话校验失败或 Redis 不可用时，不得绕过认证放行请求。
-- 密码使用 bcrypt；密码、Token、验证码、密钥和完整敏感联系方式不得写入日志。
-
-## 8. 前后端兼容
-
-除非用户明确批准接口变更：
-
-- 保持现有 API 路径、HTTP 方法、请求字段、响应字段、响应包装和错误码。
-- 保持 JSON 字段使用 camelCase。
-- 保持普通用户 ID 以十进制字符串返回；系统用户和存储 ID 沿用现有数字契约。
-- 保持 Access Token、Refresh Token、Redis Session 和密码版本语义。
-- 前端 API 兼容文档是迁移目标，不是 Go 已实现状态。
-
-## 9. 完成任务前
-
-按 [质量门禁](docs/development/quality-gates.md)执行适用检查。交付时准确区分通过、失败、跳过、未执行和不适用；没有实际运行的命令不能声称通过。检查最终 diff，不提交凭据、环境文件、构建产物或临时测试数据。
+- 第一阶段采用 Go + Gin + GORM 的模块化单体，PostgreSQL 17 是唯一主数据库，Goose 管理 SQL 迁移，Redis 存放会话、验证码和限流等短期状态。技术栈或重大架构变化须经人工确认并记录 ADR；未确认的业务规则不自行补全。
+- 已确认的产品规则、对外契约和数据库约束优先于通用偏好。文档、现有行为和前端调用不一致时，先查明事实与影响；不擅自改动 API 或把计划功能写成已支持。行为变更时更新对应事实文档。
+- 不提交或记录凭据及敏感数据，不用生产或共享数据跑测试。遵守仓库合并保护；代码合并不等于批准生产发布。生产部署、数据写入或修复、权限变更必须单独获得人工批准。

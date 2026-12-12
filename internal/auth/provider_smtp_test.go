@@ -43,7 +43,10 @@ func testSMTPMode(t *testing.T, mode string) {
 	}
 	select {
 	case message := <-messages:
-		if !strings.Contains(readFixtureMailBody(t, message), "您的验证码为：432198") {
+		if message.recipient != "receiver@example.invalid" {
+			t.Fatal("SMTP 信封没有使用指定收件地址")
+		}
+		if !strings.Contains(readFixtureMailBody(t, message.data), "您的验证码为：432198") {
 			t.Fatal("SMTP DATA 未包含预期验证码")
 		}
 	case <-ctx.Done():
@@ -69,8 +72,13 @@ func readFixtureMailBody(t *testing.T, raw string) string {
 	return string(body)
 }
 
+type fixtureMail struct {
+	recipient string // SMTP RCPT TO，不使用邮件正文中的 To 头推断投递目标。
+	data      string
+}
+
 // smtpFixture 是隔离的测试 SMTP 接收方，足以验证真实 TCP、AUTH 和 DATA 边界；不会投递外部消息。
-func smtpFixture(t *testing.T, startTLS bool) (net.Listener, <-chan string, *x509.CertPool) {
+func smtpFixture(t *testing.T, startTLS bool) (net.Listener, <-chan fixtureMail, *x509.CertPool) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -92,7 +100,7 @@ func smtpFixture(t *testing.T, startTLS bool) (net.Listener, <-chan string, *x50
 	if err != nil {
 		t.Fatal(err)
 	}
-	messages := make(chan string, 8)
+	messages := make(chan fixtureMail, 8)
 	done := make(chan struct{})
 	t.Cleanup(func() { _ = listener.Close(); <-done })
 	go func() {
@@ -108,12 +116,13 @@ func smtpFixture(t *testing.T, startTLS bool) (net.Listener, <-chan string, *x50
 	return listener, messages, roots
 }
 
-func serveFixtureSMTP(conn net.Conn, messages chan<- string, config *tls.Config, startTLS bool) {
+func serveFixtureSMTP(conn net.Conn, messages chan<- fixtureMail, config *tls.Config, startTLS bool) {
 	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(6 * time.Second)); err != nil {
 		return
 	}
 	encrypted, authenticated := !startTLS, false
+	var recipient string
 	if encrypted {
 		conn = tls.Server(conn, config)
 	}
@@ -154,8 +163,17 @@ func serveFixtureSMTP(conn net.Conn, messages chan<- string, config *tls.Config,
 		case line == "QUIT\r\n":
 			_, _ = io.WriteString(conn, "221 Bye\r\n")
 			return
+		case strings.HasPrefix(line, "MAIL FROM:"):
+			recipient = ""
+		case strings.HasPrefix(line, "RCPT TO:<"):
+			address, ok := strings.CutSuffix(strings.TrimPrefix(line, "RCPT TO:<"), ">\r\n")
+			if !authenticated || !ok || address == "" || recipient != "" {
+				response = "550 fixture expects exactly one recipient\r\n"
+			} else {
+				recipient = address
+			}
 		case line == "DATA\r\n":
-			if !authenticated {
+			if !authenticated || recipient == "" {
 				return
 			}
 			if _, err := io.WriteString(conn, "354 Continue\r\n"); err != nil {
@@ -175,7 +193,7 @@ func serveFixtureSMTP(conn net.Conn, messages chan<- string, config *tls.Config,
 			if strings.IndexFunc(msg.String(), func(r rune) bool { return r > 127 }) >= 0 {
 				response = "554 relay requires 7-bit DATA\r\n"
 			} else {
-				messages <- msg.String()
+				messages <- fixtureMail{recipient: recipient, data: msg.String()}
 			}
 		}
 		if _, err := io.WriteString(conn, response); err != nil {

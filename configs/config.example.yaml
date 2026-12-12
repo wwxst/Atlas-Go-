@@ -46,3 +46,7 @@ logging:
   level: "info"
   format: "json"
   add_source: false
+
+storage:
+  # 本地头像文件的部署目录；也可用 ATLAS_STORAGE_UPLOAD_DIR 指定。不写入数据库。
+  upload_dir: "./uploads"

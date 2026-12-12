@@ -228,7 +228,7 @@ Content-Type: multipart/form-data
 
 ### 文件访问
 
-GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真实 MIME、Content-Length 和 `X-Content-Type-Options: nosniff`；OSS 头像返回 302，指向空间的 HTTPS 访问域名或默认 OSS 域名。文件记录或本地文件不存在返回 404。该公开入口只服务系统头像上传文件，不提供通用文件上传。
+GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真实 MIME、Content-Length 和 `X-Content-Type-Options: nosniff`；OSS 头像返回 302，指向空间的 HTTPS 访问域名或默认 OSS 域名。文件记录、本地文件或记录引用的存储空间不存在均返回 404。该公开入口只服务系统头像上传文件，不提供通用文件上传。
 
 ## 存储管理
 
@@ -251,13 +251,25 @@ GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真
 
 `StorageSpaceVO` 字段为 `id`、`bucketName`、`regionId`、`accessDomain`、`isDefault`、`createdAt`、`updatedAt`。默认页码1、每页15条，页码至少1，每页1～100；显式空值或越界值返回400。地域输入接受 `cn-hangzhou` 或 `oss-cn-hangzhou`，保存及返回统一为 `oss-cn-hangzhou`，只支持页面已列出的30个标准地域。
 
-凭据两个字段均必填、最多128个可见 ASCII 字符，保存前验证账号能查询 Bucket，并验证新凭据可访问全部已绑定空间；启用 OSS 时默认空间也包含在验证范围内。若验证期间绑定空间或地域发生变化，本次更新要求刷新后重试。Secret 用部署密钥加密后保存，任何查询均不返回凭据明文。部署密钥缺失或非法时，凭据保存返回500及明确的中文配置说明，本地功能仍可使用。
+凭据两个字段均必填、最多128个可见 ASCII 字符，保存前验证账号能查询 Bucket，并验证新凭据可访问全部已绑定空间（地域一致即可；同步绑定的私有 Bucket 不因 ACL 使凭据更新失败）；启用 OSS 时默认空间还必须为公共读。若验证期间绑定空间或地域发生变化，本次更新要求刷新后重试。Secret 用部署密钥加密后保存，任何查询均不返回凭据明文。部署密钥缺失或非法时，凭据保存返回500及明确的中文配置说明，本地功能仍可使用。
 
 绑定只接入现有 Bucket，必填 accessPermission；当前前端只提供 `public-read`，服务端只允许实际 ACL 为公共读（`public-read`），禁止公共读写和匿名写入。必须校验真实地域及 ACL，不创建或删除云端 Bucket，也不修改云端 ACL。设置默认空间和切换为 OSS 时重新校验凭据、默认空间、地域及公共读权限；同一时间只有一个默认空间。未配置凭据或未选择空间不能切换 OSS。
 
 同步遍历云端 Bucket 分页，不自动删除已有绑定、不改变默认空间或自定义域名。非支持地域的 Bucket 不加入新绑定；已绑定 Bucket 地域变化时，有文件引用则拒绝同步，无引用则更新真实地域。未变化的绑定不计入 `syncedCount`。
 
 访问域名可为空（null或空字符串）；非空须为 HTTPS origin，可带末尾斜杠或443端口，保存时规范化，不允许路径、查询参数、片段或登录凭据。只用于图片重定向，不作为 OSS SDK 请求地址。默认空间或仍有文件引用的空间不能删除；删除只解除本系统绑定。
+
+### 启用或停用系统用户
+
+```http
+PATCH /api/sys-user/sys-users/{id}/status
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{"status": 0}
+```
+
+`status` 必填，`0` 停用，`1` 启用。非法状态、目标不存在或尝试停用 ID 1 返回 `40000`。成功返回 `code: 200, data: null`；即使状态未变，也递增 `auth_version`，使旧 Access Token 与 Refresh Token 失效。
 
 ### 重置系统用户密码
 
@@ -278,7 +290,7 @@ DELETE /api/sys-user/sys-users/{id}
 Authorization: Bearer <accessToken>
 ```
 
-删除和更新目标不存在时返回 `40000`。
+删除目标不存在时返回 `40000`；初始超级管理员 ID 1 不能被删除。删除成功后同步清理该账号引用的头像文件，清理失败不影响账号删除结果，但会记录告警。
 
 ### 普通用户列表
 
@@ -321,16 +333,15 @@ Content-Type: application/json
 
 ```http
 PATCH /api/sys-user/users/{id}/status
+Authorization: Bearer <accessToken>
 Content-Type: application/json
 
 {"status": 0}
 ```
 
-仅 `SCOPE_admin` 可调用。`status` 必填，`0` 表示停用，`1` 表示启用；只修改账号状态，
-不修改昵称、联系方式、密码、密码版本、头像、用户号码和创建时间。
-成功返回 `code: 200, data: null`，重复提交相同状态成功。非法状态或用户不存在返回 `40000`。
-停用后登录、个人资料接口和 Refresh 续期按既有禁用账号规则拒绝；启用后可重新登录。
-接口不主动删除 Redis 会话或修改密码版本，与状态修改重叠的认证请求沿用现有状态检查规则。
+仅 `SCOPE_admin` 可调用。`status` 必填，`0` 表示停用，`1` 表示启用。每次成功写入（包括重复提交相同状态）都原子更新状态并递增 `password_version`；不改密码或其他用户资料。成功返回 `code: 200, data: null`；非法状态或用户不存在返回 `40000`。
+
+停用后不能登录、访问受保护的用户接口或续期。旧 Access Token 和 Refresh Token 在重新启用后也不会恢复，必须重新登录。接口不主动批量删除 Redis Session；与状态修改重叠的认证请求以实际读到的数据库状态和版本为准。
 
 ## 渠道配置
 
@@ -493,7 +504,12 @@ Go 的 PUT 请求中 `security` 仅接受 `SSL` 或 `STARTTLS`，禁止旧 Java 
 | PUT | `/api/sys-user/sms-templates/{id}` | 修改模板 |
 | DELETE | `/api/sys-user/sms-templates/{id}` | 删除本地模板登记 |
 
-模板字段为 `id`、`provider`、`name`、`templateCode`、`kind`、`content`、`variables`、`reviewStatus`、`enabled`、`updatedAt`。模板 ID 由 PostgreSQL 生成；同一服务商的 `templateCode` 唯一。类型分别为 `provider=aliyun|tencent`、`kind=verification|notification|marketing`、`reviewStatus=pending|approved|rejected`。
+模板字段为 `id`、`provider`、`name`、`templateCode`、`kind`、`content`、`variables`、`reviewStatus`、`enabled`、`updatedAt`。模板 ID 由 PostgreSQL 生成并沿用数字 JSON；同一服务商的 `templateCode` 唯一，跨服务商可相同。类型分别为 `provider=aliyun|tencent`、`kind=verification|notification|marketing`、`reviewStatus=pending|approved|rejected`。
+
+- 分页默认 `page=1,pageSize=20`，页码至多 1000000、每页至多100；keyword最多100个 UTF-16 单元，忽略首尾空白，对名称/编号作大小写不敏感 LIKE，保留 `%`/`_` 通配符语义。排序为 `updated_at DESC,id DESC`。
+- 名称/编号/内容必填且分别最多80/100/1000个 UTF-16 单元，保存时 trim；variables 必须是非 null 数组，最多20个不重复的 ASCII 标识符（字母或下划线起始，后续字母/数字/下划线，最多50位），空数组合法；enabled 必须是非 null 布尔值。
+- 新增/完整替换返回保存后的模板，`updatedAt` 沿用 UTC 的无时区后缀 LocalDateTime 字符串；删除成功返回 `data:null`。编号重复或目标不存在返回 `40000`；数据库故障和损坏的变量 JSON 不伪装为空列表。
+
 
 ### 验证码发送实现
 
@@ -570,7 +586,9 @@ Content-Type: application/json
 }
 ```
 
-目标已注册返回 `40015`。
+Go 服务先提交账号，再创建 Redis Session。注册返回 `500/50000` 或成功响应丢失时，不能据此判断账号是否已创建。可以先用原密码登录；未设置密码时，需重新申请 `LOGIN` 验证码，不能用 `REGISTER` 验证码登录。确认未注册时，再申请新的 `REGISTER` 验证码。不要自动重放注册或发送验证码，也不要把密码登录失败当作未注册。
+
+已注册目标再次注册或申请 `REGISTER` 验证码返回 `400/40015`，提示使用密码或登录验证码登录。客户端按 `code` 分支，不匹配 `msg` 文案。`40015` 不证明上次请求成功，也不表示当前请求已认证。
 
 ### 登录
 

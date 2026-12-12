@@ -11,7 +11,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 
 ## 当前状态
 
-已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并空库迁移和 Flyway V3 接管流程。系统用户和普通用户认证已在阶段 C 分支实现，验收状态见[开发进度](docs/development/progress.md)，不代表已发布或已完成外部短信、邮箱联调。管理端账号维护、文件存储等能力仍为后续阶段。
+已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并数据库接管和阶段 C 两类账号认证。阶段 D 用户管理、系统设置与阶段 E 本地/阿里云 OSS 文件存储已在 `feat/phase-e-storage` 完成真实依赖测试、干净克隆全量 Race 和前端联调，集中在 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 待合并。验收证据及待办见[开发进度](docs/development/progress.md)；代码合并不代表已发布或完成目标外部 OSS、短信、邮箱和浏览器生产联调。
 
 开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
 
@@ -75,6 +75,8 @@ make migrate-up
 export ATLAS_REDIS_ADDR='127.0.0.1:6379'
 # 密钥由部署环境注入；仅对本地隔离开发环境可临时生成：
 export ATLAS_AUTH_SECRET="$(openssl rand -base64 32)"
+# 头像等本地文件目录；也可在 configs/config.yaml 的 storage.upload_dir 设置。
+export ATLAS_STORAGE_UPLOAD_DIR='./uploads'
 make run
 ~~~
 
@@ -86,10 +88,9 @@ make run
 
 ## 开发入口
 
-- [AGENTS.md](AGENTS.md)：所有开发者和 AI Agent 必须遵守的项目入口规则。
+- [AGENTS.md](AGENTS.md)：项目约束、专题文档与 Pstack 研发方法入口。
 - [Go 开发规范](docs/development/go-standards.md)：Go 代码组织、错误处理、并发、数据库和安全要求。
-- [质量门禁](docs/development/quality-gates.md)：格式化、静态检查、测试和交付要求。
-- [AI 辅助研发流程](docs/development/ai-assisted-workflow.md)：需求、设计、任务拆分、测试、编码、独立审查和发布审批。
+- [测试与验收](docs/development/quality-gates.md)：实际检查命令、真实依赖和验收标准。
 - [架构说明](docs/architecture/overview.md)：模块边界和依赖方向。
 - [Java 到 Go 迁移方案](docs/migration/java-to-go.md)：迁移步骤、数据保护和切换要求。
 

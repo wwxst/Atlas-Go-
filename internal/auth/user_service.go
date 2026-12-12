@@ -68,8 +68,8 @@ func userForLogin(ctx context.Context, r repository, c contact, lock bool) (user
 	return a, nil
 }
 
-// registerUser 校验资格并一次性消费注册验证码。在数据库提交前创建会话；Redis 故障会回滚账号写入。
-// 数据库提交失败时不会将 Token 返回，残留会话也无法在未提交的账号上通过鉴权。
+// registerUser 校验资格并一次性消费注册验证码。只有账号提交成功后才创建会话，避免给未提交的账号留下会话。
+// 会话签发失败时保留已提交账号；会话服务恢复后，用户可用密码或登录验证码取得凭据。
 func (s *Service) registerUser(ctx context.Context, c contact, code, password string) (TokenPair, error) {
 	if err := s.checkChannel(ctx, c, true); err != nil {
 		return TokenPair{}, err
@@ -101,7 +101,6 @@ func (s *Service) registerUser(ctx context.Context, c contact, code, password st
 	if err != nil {
 		return TokenPair{}, err
 	}
-	var pair TokenPair
 	err = s.accounts.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		r := repository{db: tx}
 		for range 5 {
@@ -115,8 +114,7 @@ func (s *Service) registerUser(ctx context.Context, c contact, code, password st
 				return dep("写入注册账号失败", err)
 			}
 			if inserted {
-				pair, err = s.createSession(ctx, User, a.ID, 0)
-				return err
+				return nil
 			}
 		}
 		return errors.New("无法分配唯一用户号码")
@@ -130,7 +128,7 @@ func (s *Service) registerUser(ctx context.Context, c contact, code, password st
 		}
 		return TokenPair{}, userTxError("提交注册失败", err)
 	}
-	return pair, nil
+	return s.createSession(ctx, User, a.ID, 0)
 }
 
 func hashPassword(password string) (string, error) {
