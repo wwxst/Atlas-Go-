@@ -11,7 +11,7 @@ Atlas 系统中台的 Go 后端主仓库。该项目用于逐步替换现有 Jav
 
 ## 当前状态
 
-已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并数据库接管和阶段 C 两类账号认证。阶段 D 的登录渠道、服务商配置和模板登记已通过代码门禁、尚未合并；管理端普通用户列表和资料编辑在开发分支验证中，账号启停、系统用户维护和文件存储尚未完成。验收证据及待办见[开发进度](docs/development/progress.md)；代码合并不代表已发布或完成目标外部短信、邮箱和浏览器联调。
+已建立 Go 服务、健康检查以及 PostgreSQL/Redis 连接，已合并数据库接管和阶段 C 两类账号认证。阶段 D 用户管理、系统设置与阶段 E 本地/阿里云 OSS 文件存储已在 `feat/phase-e-storage` 完成真实依赖测试、干净克隆全量 Race 和前端联调，集中在 [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 待合并。验收证据及待办见[开发进度](docs/development/progress.md)；代码合并不代表已发布或完成目标外部 OSS、短信、邮箱和浏览器生产联调。
 
 开始写业务代码前，先阅读根目录 [AGENTS.md](AGENTS.md) 和 [文档索引](docs/README.md)。
 
