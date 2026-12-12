@@ -65,3 +65,14 @@
 - D-02 已增加表单边界单元测试及 settings 独占库的集成场景，覆盖真实登录、分页、冲突、Redis 类型错误导致创建/编辑回滚、同状态写入和重置后的 Access/Refresh 拒绝。本机非 race 测试、vet、Go 构建及差异检查通过；未配置独占 PostgreSQL/Redis，六个依赖集成用例本机 SKIP。
 - [草稿 PR #9](https://github.com/wwxst/Atlas-Go-/pull/9) 首次提交 `e73a9cf` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48499214419) 成功；[真实联测日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48499214419/job/148989038136) 确认六个依赖用例全部 PASS、无 SKIP，包含 D-02 场景。独立审查无 P0/P1，提出四项 P2：系统用户名与搜索需按旧端保留非 ASCII 空格、非法 UTF-8 输入不得静默替换、identity 主键碰撞不能报告为用户名重复、需用 PostgreSQL 行锁观测验证并发状态/密码写入。已修正并补回归；等待修正提交的真实 CI 和独立复审。
 - `d7ecb3a` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48500706333) 全绿，[任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48500706333/job/148994009074) 确认六项真实依赖用例及并发行锁、主键冲突分类场景实际 PASS。独立复审关闭四项原发现，并指出合法 UTF-8 字节中的未配对代理项转义仍会被标准解码器替换。已补系统用户管理输入校验，保留合法代理项对、字面反斜杠和真实 U+FFFD；单元测试、全量非 race 测试、vet、构建与差异检查通过，新增回归随最终提交重新验收。
+
+## 阶段 D 集成候选 Linux 实测（da34e0c）
+
+- 归档工作区完整保留 `.git` 历史、`da34e0cd` 候选提交及未提交评估产物；候选正好基于 Phase D 顶端 `7807e44`，包含注册提交后建 Session、普通用户启停/凭据版本失效、三个注册故障集成测试和精简后的 Atlas 规范。旧 Phase C 工作副本是主线 squash 前内容，未包含额外有效改动；已单独备份并以带标签 stash 保留。
+- 恢复分支 `integration/phase-d-registration` 已推送到远端，服务器从该分支拉取精确 SHA `da34e0cd01c14ba7cb5fe18eaf840f009564370e`，本地与远端一致。
+- Linux 测试机 Ubuntu 22.04、Go 1.26.0、gcc 11.4.0、Goose v3.30.2、golangci-lint v2.15.0、PostgreSQL 17.12、Redis 8.12.2。`go mod verify`、gofmt、`go vet ./...`、`go build ./...` 全部实际通过。
+- 独占 Goose 迁移库版本 1；`bash scripts/db/test-migrations.sh` 实际通过空库初始化、重复执行、拒绝回退、Flyway V3 接管及结构/数据/序列不变验证。
+- 注册五个故障叶子在真实 PostgreSQL/Redis 上全部 PASS：提交失败无账号/Session/在线标记，Redis 拒绝后保留账号且两类登录恢复，成功响应丢失后两类恢复。
+- 普通用户启停随 `TestChannelsIntegration` 在独占 settings 库和独立 Redis 实例上 PASS：停用/重复写/启用均推进版本，旧 Access/Refresh 不恢复，新登录与刷新成功。
+- 全量 `go test -race -count=1 -v ./...` 在新建独占 auth/settings 数据库和独立 Redis 6380 上实际通过：0 SKIP、0 FAIL；`TestSystemAuthIntegration`、`TestUserAuthIntegration`、`TestChannelsIntegration`、PostgreSQL/Redis 连接用例和响应丢失夹具均实际 PASS。此前一次重跑因复用已污染 Redis DB 导致 settings 失败；改用全新 Redis 实例后通过，代码未改动。
+- GitHub Actions 对当前集成分支的 CI 尚未执行；本地 Linux 实测不能替代最终合并门禁。
