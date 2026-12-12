@@ -228,7 +228,7 @@ Content-Type: multipart/form-data
 
 ### 文件访问
 
-GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真实 MIME、Content-Length 和 `X-Content-Type-Options: nosniff`；OSS 头像返回 302，指向空间的 HTTPS 访问域名或默认 OSS 域名。文件记录或本地文件不存在返回 404。该公开入口只服务系统头像上传文件，不提供通用文件上传。
+GET/HEAD `/files/{id}` 无需 Token。本地头像返回图片原始字节、真实 MIME、Content-Length 和 `X-Content-Type-Options: nosniff`；OSS 头像返回 302，指向空间的 HTTPS 访问域名或默认 OSS 域名。文件记录、本地文件或记录引用的存储空间不存在均返回 404。该公开入口只服务系统头像上传文件，不提供通用文件上传。
 
 ## 存储管理
 
