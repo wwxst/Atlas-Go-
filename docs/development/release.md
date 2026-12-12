@@ -6,6 +6,7 @@
 
 - 确认待发布版本已通过[测试与验收](quality-gates.md)，并在目标环境验证所需兼容性；由 Java 切换时另按[切换方案](../migration/java-to-go.md)验收。
 - 检查依赖漏洞、配置与密钥注入方式。
+- 文件存储：确认 `ATLAS_STORAGE_UPLOAD_DIR` 指向持久卷且进程可写；选择 OSS 时确认凭据、默认空间与公共读 ACL 已按[存储需求](../requirements/storage.md)核对，云端审计不能由代码检查替代。
 - 数据库变更按[迁移策略](../database/migration-strategy.md)验证空库和升级路径；评估锁表时间、回填时长与磁盘空间。
 - 准备上一版本镜像和已演练的数据库恢复方案。
 
