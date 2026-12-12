@@ -900,6 +900,10 @@ func normalizeDomain(value *string) (*string, error) {
 	if host == "" {
 		return nil, apperr.New(http.StatusBadRequest, 40000, "访问域名必须是 HTTPS 域名，不包含路径、凭据、查询或片段")
 	}
+	// IPv6 字面量在 URL 中必须带方括号，否则拼出的地址无法解析。
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
 	normalized := "https://" + host
 	return &normalized, nil
 }

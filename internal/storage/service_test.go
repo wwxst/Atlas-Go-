@@ -174,6 +174,10 @@ func TestNormalizeSpaceAndDomain(t *testing.T) {
 			t.Fatalf("合法域名 %q 未规范化：%v", domain, err)
 		}
 	}
+	ipv6 := "https://[::1]"
+	if normalized, err := normalizeDomain(&ipv6); err != nil || normalized == nil || *normalized != "https://[::1]" {
+		t.Fatalf("IPv6 域名未保留方括号：%v", err)
+	}
 	if normalized, err := normalizeDomain(nil); err != nil || normalized != nil {
 		t.Fatal("空域名应清除自定义域名")
 	}
