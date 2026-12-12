@@ -84,7 +84,8 @@
 - 系统用户删除挂载 `DELETE /api/sys-user/sys-users/{id}`，ID 1 拒绝删除；删除提交后清理头像文件。
 - 存储集成测试使用独占空库、独立 Redis 实例和进程内 OSS 替身，覆盖本地/OSS 上传、公开读取与重定向、HEAD、替换与删除清理、ACL/地域/凭据校验、默认空间与引用空间删除保护、同步幂等、元数据失败清理。
 - Linux 实测（`ab6d486` 的干净 GitHub 克隆，LF 换行）：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage/base 数据库及全新 Redis 实例上 0 SKIP、0 FAIL（auth 41.6s、settings 44.2s、storage 10.6s 等全部 ok）。`scripts/db/test-migrations.sh` 在同一干净克隆上 EXIT=0，覆盖空库初始化、重复执行、拒绝回退、Flyway V3 接管与结构/数据/序列一致。
-- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。GitHub Actions 对该分支尚未执行，Linux 实测不替代合并门禁。
+- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。
+- 独立审查与 PR 自动审查各发现两处需要修正的行为：头像元数据写入未与空间删除串行（可能留下悬空 `space_id`），以及凭据校验要求所有已绑定空间为公共读（同步会绑定私有 Bucket，导致无关私有空间使凭据更新失败）。已改为元数据写入取 `FOR SHARE`、空间删除取 `FOR UPDATE`，并把凭据校验拆成只验证访问与地域的 `CheckAccess`；公共读仍适用于默认空间、绑定与设为默认。集成测试用真实 PostgreSQL 持锁会话验证上传确实等待空间行锁，并覆盖同步私有 Bucket 后凭据更新与绑定仍可用。
 
 ## 阶段 D/E 合并门禁（PR #10）
 
