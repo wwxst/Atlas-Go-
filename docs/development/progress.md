@@ -83,8 +83,8 @@
 - 头像以完整解码确认 JPEG/PNG/WEBP 真实内容，限制 2MB 与 1600 万像素；新文件写入成功后才提交元数据，引用提交成功后才清理旧头像；物理删除失败保留元数据并记录告警。
 - 系统用户删除挂载 `DELETE /api/sys-user/sys-users/{id}`，ID 1 拒绝删除；删除提交后清理头像文件。
 - 存储集成测试使用独占空库、独立 Redis 实例和进程内 OSS 替身，覆盖本地/OSS 上传、公开读取与重定向、HEAD、替换与删除清理、ACL/地域/凭据校验、默认空间与引用空间删除保护、同步幂等、元数据失败清理。
-- Linux 实测：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage 数据库及全新 Redis 实例上 0 SKIP、0 FAIL。
-- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。
+- Linux 实测（`ab6d486` 的干净 GitHub 克隆，LF 换行）：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage/base 数据库及全新 Redis 实例上 0 SKIP、0 FAIL（auth 41.6s、settings 44.2s、storage 10.6s 等全部 ok）。`scripts/db/test-migrations.sh` 在同一干净克隆上 EXIT=0，覆盖空库初始化、重复执行、拒绝回退、Flyway V3 接管与结构/数据/序列一致。
+- 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。GitHub Actions 对该分支尚未执行，Linux 实测不替代合并门禁。
 
 ## 阶段 F 前后端联调（本地实测）
 
