@@ -86,6 +86,12 @@
 - Linux 实测（`ab6d486` 的干净 GitHub 克隆，LF 换行）：gofmt 无差异、`go vet ./...`、`go build ./...`、`golangci-lint run`（0 issues）通过；全量 `go test -race -count=1 -v ./...` 在全新独占 auth/settings/storage/base 数据库及全新 Redis 实例上 0 SKIP、0 FAIL（auth 41.6s、settings 44.2s、storage 10.6s 等全部 ok）。`scripts/db/test-migrations.sh` 在同一干净克隆上 EXIT=0，覆盖空库初始化、重复执行、拒绝回退、Flyway V3 接管与结构/数据/序列一致。
 - 未做真实阿里云 OSS 云端验收，需要用户提供最小权限测试凭据；本阶段不接触生产 bucket。GitHub Actions 对该分支尚未执行，Linux 实测不替代合并门禁。
 
+## 阶段 D/E 合并门禁（PR #10）
+
+- [PR #10](https://github.com/wwxst/Atlas-Go-/pull/10) 汇总阶段 D 全部分支与阶段 E 存储，最终提交 `c728697` 的[完整 CI](https://github.com/wwxst/Atlas-Go-/actions/runs/48925853092) 全部成功：格式、vet、构建、Docker 镜像、镜像内 Goose、空库与 Flyway V3 接管、race 测试、容器冒烟及 golangci-lint 均通过。
+- [任务日志](https://github.com/wwxst/Atlas-Go-/actions/runs/48925853092/job/150476030856) 确认 86 个用例实际 PASS、0 SKIP，包含 `TestSystemAuthIntegration`、`TestUserAuthIntegration`（含三个注册故障叶子）、`TestChannelsIntegration`、`TestStorageIntegration`、PostgreSQL/Redis 连接用例；auth 15.5s、settings 16.8s、storage 5.3s。
+- 阶段 D 各切片此前已分别在 PR #5–#9 通过完整 CI 与独立审查；本次合并按 PR #10 的最终提交重新验收。
+
 ## 阶段 F 前后端联调（本地实测）
 
 - 后端在 Linux 测试机以 release 模式、真实 PostgreSQL/Redis、独立上传目录启动；前端 `atlas-console` 通过 Vite 开发代理连接该实例，使用无头 Edge 走真实页面流程。
